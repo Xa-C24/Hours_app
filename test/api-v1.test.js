@@ -8,9 +8,21 @@ const dbModulePath = path.resolve(__dirname, "..", "db.js");
 
 function buildMockDb() {
   const mobileTokens = new Map();
+  const rateLimitBuckets = new Map();
   const passwordSalt = "mobile-test-salt";
   const passwordHash = crypto.scryptSync("correct-password", passwordSalt, 64).toString("hex");
   return {
+    async consumeAuthRateLimitBucket(key, maxAttempts, windowMs) {
+      const now = Date.now();
+      const current = rateLimitBuckets.get(key);
+      if (!current || current.resetAtMs <= now) {
+        rateLimitBuckets.set(key, { count: 1, resetAtMs: now + windowMs });
+        return { allowed: true, remaining: Math.max(0, maxAttempts - 1) };
+      }
+      if (current.count <= maxAttempts) current.count += 1;
+      const allowed = current.count <= maxAttempts;
+      return { allowed, remaining: Math.max(0, maxAttempts - current.count), ...(allowed ? {} : { retryAfterMs: current.resetAtMs - now }) };
+    },
     async getSessionByToken(token) {
       if (token !== "valid") {
         return null;
@@ -299,5 +311,16 @@ test("mobile login stores only a token hash and bearer logout revokes that token
       headers: { Authorization: `Bearer ${login.body.data.token}` },
     });
     assert.equal(revoked.status, 401);
+  });
+});
+
+test("mobile login applies the shared authentication-attempt limit", async () => {
+  await withApiServer(async (baseUrl) => {
+    let result;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      result = await postJson(baseUrl, "/api/v1/auth/login", { username: "missing-user", password: "wrong-password" });
+    }
+    assert.equal(result.response.status, 429);
+    assert.equal(result.body.error.code, "RATE_LIMITED");
   });
 });

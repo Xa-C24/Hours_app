@@ -75,7 +75,7 @@ function createApiV1Router({
   router.get("/health", (req, res) => res.json({ ok: true, api: "v1" }));
 
   router.post("/auth/login", async (req, res, next) => {
-    const rateLimit = rateLimitLoginAttempt(req);
+    const rateLimit = await rateLimitLoginAttempt(req);
     if (!rateLimit.allowed) {
       return sendError(res, 429, "RATE_LIMITED", "Too many login attempts");
     }

@@ -4,6 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
+const Database = require("better-sqlite3");
+const { hashSessionToken } = require("../services/session-token");
 
 const sqlitePath = path.resolve(__dirname, "..", "db-sqlite.js");
 const postgresPath = path.resolve(__dirname, "..", "db-postgres.js");
@@ -19,6 +21,93 @@ const changedCredentials = {
   previous_recovery_code_hash: "old-recovery-hash",
   previous_recovery_code_expires_at_ms: null,
 };
+
+test("SQLite stores only hashed web-session tokens and keeps legacy sessions usable", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hours-session-sqlite-"));
+  const previousDbPath = process.env.DB_PATH;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const previousModule = require.cache[sqlitePath];
+  process.env.DB_PATH = path.join(root, "auth.sqlite");
+  delete process.env.DATABASE_URL;
+  delete require.cache[sqlitePath];
+  const db = require(sqlitePath);
+  const sessionDb = new Database(process.env.DB_PATH);
+  try {
+    sessionDb.prepare("INSERT INTO users (username, password_salt, password_hash, created_at, updated_at) VALUES (?, ?, ?, datetime('now'), datetime('now'))").run("session-owner", "salt", "hash");
+    const rawToken = "synthetic-session-secret";
+    const expiresAt = Date.now() + 60_000;
+    db.upsertSession({ token: rawToken, username: "session-owner", expires_at_ms: expiresAt });
+
+    const stored = sessionDb.prepare("SELECT token, username FROM sessions WHERE username = ?").get("session-owner");
+    assert.equal(stored.token, hashSessionToken(rawToken));
+    assert.notEqual(stored.token, rawToken);
+    assert.deepEqual(db.getSessionByToken(rawToken), { token: rawToken, username: "session-owner", expires_at_ms: expiresAt });
+    assert.equal(db.touchSession(rawToken, expiresAt + 1), true);
+    db.deleteSession(rawToken);
+    assert.equal(db.getSessionByToken(rawToken), null);
+
+    const legacyToken = "legacy-session-token";
+    sessionDb.prepare("INSERT INTO sessions (token, username, expires_at_ms, created_at, updated_at) VALUES (?, ?, ?, datetime('now'), datetime('now'))").run(legacyToken, "session-owner", expiresAt);
+    assert.equal(db.getSessionByToken(legacyToken).token, legacyToken);
+    assert.equal(db.touchSession(legacyToken, expiresAt + 2), true);
+    db.deleteSession(legacyToken);
+    assert.equal(db.getSessionByToken(legacyToken), null);
+  } finally {
+    sessionDb.close();
+    db.close();
+    delete require.cache[sqlitePath];
+    if (previousModule) require.cache[sqlitePath] = previousModule;
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("SQLite rate limits are atomic, expire by window, and store no plaintext identity", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hours-rate-limit-sqlite-"));
+  const previousDbPath = process.env.DB_PATH;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const previousModule = require.cache[sqlitePath];
+  process.env.DB_PATH = path.join(root, "auth.sqlite");
+  delete process.env.DATABASE_URL;
+  delete require.cache[sqlitePath];
+  const db = require(sqlitePath);
+  const rawKey = "login:192.0.2.1:synthetic-user";
+  const keyHash = require("../services/auth-rate-limit").hashRateLimitKey(rawKey);
+  try {
+    assert.deepEqual(db.consumeAuthRateLimitBucket(rawKey, 2, 60_000), { allowed: true, remaining: 1 });
+    assert.deepEqual(db.consumeAuthRateLimitBucket(rawKey, 2, 60_000), { allowed: true, remaining: 0 });
+    const blocked = db.consumeAuthRateLimitBucket(rawKey, 2, 60_000);
+    assert.equal(blocked.allowed, false);
+    assert.equal(blocked.remaining, 0);
+    assert.ok(blocked.retryAfterMs > 0);
+
+    const stored = new Database(process.env.DB_PATH, { readonly: true });
+    try {
+      const row = stored.prepare("SELECT key_hash FROM auth_rate_limit_buckets").get();
+      assert.equal(row.key_hash, keyHash);
+      assert.notEqual(row.key_hash, rawKey);
+    } finally {
+      stored.close();
+    }
+
+    const reset = new Database(process.env.DB_PATH);
+    try { reset.prepare("UPDATE auth_rate_limit_buckets SET reset_at_ms = ? WHERE key_hash = ?").run(Date.now() - 1, keyHash); }
+    finally { reset.close(); }
+    assert.deepEqual(db.consumeAuthRateLimitBucket(rawKey, 2, 60_000), { allowed: true, remaining: 1 });
+  } finally {
+    db.close();
+    delete require.cache[sqlitePath];
+    if (previousModule) require.cache[sqlitePath] = previousModule;
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("SQLite adapter atomically rotates credentials and revokes only the target account", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hours-auth-sqlite-"));
@@ -67,6 +156,7 @@ test("SQLite adapter atomically rotates credentials and revokes only the target 
 });
 
 function createPostgresDriver({ failOnRevocation = false } = {}) {
+  const calls = [];
   const state = {
     user: {
       username: changedCredentials.username,
@@ -84,17 +174,29 @@ function createPostgresDriver({ failOnRevocation = false } = {}) {
       { token_hash: "target-token", username: changedCredentials.username, revoked_at: null },
       { token_hash: "other-token", username: "other-user", revoked_at: null },
     ],
+    rateLimitBuckets: new Map(),
   };
 
   class Pool {
+    on() {}
     async connect() {
       let snapshot = null;
       return {
         async query(query, params = []) {
           const sql = String(query).replace(/\s+/g, " ").trim();
+          calls.push({ sql, params });
           if (sql === "BEGIN") { snapshot = structuredClone(state); return { rowCount: null, rows: [] }; }
           if (sql === "ROLLBACK") { Object.assign(state, snapshot); snapshot = null; return { rowCount: null, rows: [] }; }
           if (sql === "COMMIT") { snapshot = null; return { rowCount: null, rows: [] }; }
+          if (sql.startsWith("INSERT INTO auth_rate_limit_buckets")) {
+            const [keyHash, nowMs, windowMs, maxAttempts] = params;
+            const existing = state.rateLimitBuckets.get(keyHash);
+            const bucket = !existing || existing.reset_at_ms <= nowMs
+              ? { attempt_count: 1, reset_at_ms: nowMs + windowMs }
+              : { attempt_count: Math.min(maxAttempts + 1, existing.attempt_count + (existing.attempt_count <= maxAttempts ? 1 : 0)), reset_at_ms: existing.reset_at_ms };
+            state.rateLimitBuckets.set(keyHash, bucket);
+            return { rowCount: 1, rows: [{ ...bucket, attempt_count: String(bucket.attempt_count), reset_at_ms: String(bucket.reset_at_ms) }] };
+          }
           if (sql.startsWith("UPDATE users SET")) {
             if (state.user.recovery_code_salt !== params[7] || state.user.recovery_code_hash !== params[8]
               || (state.user.recovery_code_expires_at_ms ?? null) !== (params[9] ?? null)) return { rowCount: 0, rows: [] };
@@ -118,7 +220,7 @@ function createPostgresDriver({ failOnRevocation = false } = {}) {
     async query(query, params) { return (await this.connect()).query(query, params); }
     async end() {}
   }
-  return { Pool, state };
+  return { Pool, state, calls };
 }
 
 async function withMockPostgres(options, run) {
@@ -139,7 +241,7 @@ async function withMockPostgres(options, run) {
     Module._load = originalLoad;
   }
   try {
-    await run(db, driver.state);
+    await run(db, driver.state, driver.calls);
   } finally {
     await db.close();
     delete require.cache[postgresPath];
@@ -159,6 +261,40 @@ test("PostgreSQL adapter matches SQLite's credential rotation and revocation con
     const beforeConflict = structuredClone(state);
     assert.equal(await db.updateUserPasswordAndRecoveryCode(changedCredentials), false);
     assert.deepEqual(state, beforeConflict);
+  });
+});
+
+test("PostgreSQL adapter stores and locates hashed web-session tokens", async () => {
+  await withMockPostgres({}, async (db, _state, calls) => {
+    const rawToken = "synthetic-session-secret";
+    await db.upsertSession({ token: rawToken, username: "synthetic-user", expires_at_ms: Date.now() + 60_000 });
+    await db.getSessionByToken(rawToken);
+    await db.touchSession(rawToken, Date.now() + 120_000);
+    await db.deleteSession(rawToken);
+
+    const inserts = calls.filter((call) => call.sql.startsWith("INSERT INTO sessions"));
+    assert.equal(inserts.length, 1);
+    assert.equal(inserts[0].params[0], hashSessionToken(rawToken));
+    assert.notEqual(inserts[0].params[0], rawToken);
+    assert.deepEqual(calls.find((call) => call.sql.startsWith("SELECT token, username, expires_at_ms") && call.sql.includes("FROM sessions")).params, [hashSessionToken(rawToken), rawToken]);
+    assert.ok(calls.some((call) => call.sql.startsWith("UPDATE sessions") && call.params[0] === hashSessionToken(rawToken) && call.params[1] === rawToken));
+    assert.ok(calls.some((call) => call.sql.startsWith("DELETE FROM sessions") && call.params[0] === hashSessionToken(rawToken) && call.params[1] === rawToken));
+  });
+});
+
+test("PostgreSQL adapter shares hashed rate-limit buckets across instances", async () => {
+  await withMockPostgres({}, async (db, state, calls) => {
+    const rawKey = "login:192.0.2.1:synthetic-user";
+    const keyHash = require("../services/auth-rate-limit").hashRateLimitKey(rawKey);
+    assert.deepEqual(await db.consumeAuthRateLimitBucket(rawKey, 2, 60_000), { allowed: true, remaining: 1 });
+    assert.deepEqual(await db.consumeAuthRateLimitBucket(rawKey, 2, 60_000), { allowed: true, remaining: 0 });
+    const blocked = await db.consumeAuthRateLimitBucket(rawKey, 2, 60_000);
+    assert.equal(blocked.allowed, false);
+    assert.equal(blocked.remaining, 0);
+    assert.ok(blocked.retryAfterMs > 0);
+    assert.ok(state.rateLimitBuckets.has(keyHash));
+    assert.equal(state.rateLimitBuckets.has(rawKey), false);
+    assert.ok(calls.filter((call) => call.sql.startsWith("INSERT INTO auth_rate_limit_buckets")).every((call) => call.params[0] === keyHash));
   });
 });
 

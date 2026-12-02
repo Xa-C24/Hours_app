@@ -33,6 +33,15 @@ CREATE INDEX IF NOT EXISTS idx_sessions_username
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at_ms
   ON sessions (expires_at_ms);
 
+CREATE TABLE IF NOT EXISTS auth_rate_limit_buckets (
+  key_hash TEXT PRIMARY KEY,
+  attempt_count INTEGER NOT NULL CHECK (attempt_count >= 1),
+  reset_at_ms BIGINT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_rate_limit_buckets_reset_at_ms
+  ON auth_rate_limit_buckets (reset_at_ms);
+
 CREATE TABLE IF NOT EXISTS mobile_auth_tokens (
   token_hash TEXT PRIMARY KEY,
   username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
@@ -115,3 +124,9 @@ CREATE TABLE IF NOT EXISTS settings (
 
 CREATE INDEX IF NOT EXISTS idx_settings_username
   ON settings (username);
+
+CREATE TABLE IF NOT EXISTS work_timers (
+  username TEXT PRIMARY KEY REFERENCES users (username) ON DELETE CASCADE,
+  version INTEGER NOT NULL CHECK (version >= 0),
+  state_json TEXT NOT NULL
+);

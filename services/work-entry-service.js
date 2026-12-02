@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const { workedFraction } = require("../public/day-types");
 
 async function validateAndPrepareWorkEntry(input, dependencies) {
@@ -63,4 +64,9 @@ async function validateAndPrepareWorkEntry(input, dependencies) {
   return { ok: true, client, normalizedClientId, originalWorkDate: safeOriginalWorkDate, entry: { client_id: client.id, work_date: workDate, day_type: normalizedDayType, arrival_time: safeArrivalTime, departure_time: safeDepartureTime, lunch_break_minutes: breakMinutes, worked_minutes: workedMinutes, comment_text: normalizedComment } };
 }
 
-module.exports = { validateAndPrepareWorkEntry };
+function workEntryFingerprint(entry) {
+  const values = [String(entry.id ?? ""), String(entry.client_id ?? ""), String(entry.work_date ?? "").slice(0, 10), String(entry.day_type ?? ""), String(entry.arrival_time ?? ""), String(entry.departure_time ?? ""), String(entry.lunch_break_minutes ?? ""), String(entry.worked_minutes ?? ""), String(entry.comment_text ?? "")];
+  return crypto.createHash("sha256").update(JSON.stringify(values)).digest("hex");
+}
+
+module.exports = { validateAndPrepareWorkEntry, workEntryFingerprint };

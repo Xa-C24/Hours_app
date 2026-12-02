@@ -1,4 +1,7 @@
 (() => {
+  const isAllowedImageData = (value) => typeof value === "string"
+    && value.length <= 2796300
+    && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value);
   const bootstrapElement = document.getElementById("hours-settings-bootstrap");
   if (!bootstrapElement) {
     return;
@@ -453,28 +456,51 @@
     }
     if (cockpitCompanyTarget) {
       const payPeriodLabel = bootstrap.payPeriodLabel || bootstrap.selectedMonth || "";
-      cockpitCompanyTarget.innerHTML = [
-        effectiveCompanyName ? `<span>${escapeCalendarHtml(effectiveCompanyName)}</span>` : "",
-        payPeriodLabel ? `<span class="cockpit-hero-period">${escapeCalendarHtml(payPeriodLabel)}</span>` : "",
-      ].filter(Boolean).join("");
+      cockpitCompanyTarget.replaceChildren();
+      if (effectiveCompanyName) {
+        const companyName = document.createElement("span");
+        companyName.textContent = effectiveCompanyName;
+        cockpitCompanyTarget.appendChild(companyName);
+      }
+      if (payPeriodLabel) {
+        const period = document.createElement("span");
+        period.className = "cockpit-hero-period";
+        period.textContent = payPeriodLabel;
+        cockpitCompanyTarget.appendChild(period);
+      }
     }
 
+    const profilePhoto = isAllowedImageData(state.settings.profilePhoto) ? state.settings.profilePhoto : "";
     if (!(avatarArt instanceof HTMLElement)) {
       if (cockpitProfileMedia instanceof HTMLElement) {
-        cockpitProfileMedia.classList.toggle("has-image", Boolean(state.settings.profilePhoto));
-        cockpitProfileMedia.innerHTML = state.settings.profilePhoto
-          ? `<img src="${state.settings.profilePhoto}" alt="Photo de profil">`
-          : `<span>${(effectiveProfileName || effectiveCompanyName || "H").slice(0, 1).toUpperCase()}</span>`;
+        cockpitProfileMedia.classList.toggle("has-image", Boolean(profilePhoto));
+        cockpitProfileMedia.replaceChildren();
+        if (profilePhoto) {
+          const image = document.createElement("img");
+          image.src = profilePhoto;
+          image.alt = "Photo de profil";
+          cockpitProfileMedia.append(image);
+        } else {
+          const monogram = document.createElement("span");
+          monogram.textContent = (effectiveProfileName || effectiveCompanyName || "H").slice(0, 1).toUpperCase();
+          cockpitProfileMedia.append(monogram);
+        }
       }
       return;
     }
 
-    if (state.settings.profilePhoto) {
-      avatarArt.innerHTML = `<img src="${state.settings.profilePhoto}" alt="">`;
+    if (profilePhoto) {
+      const image = document.createElement("img");
+      image.src = profilePhoto;
+      image.alt = "";
+      avatarArt.replaceChildren(image);
       avatarArt.classList.add("has-image");
       if (cockpitProfileMedia instanceof HTMLElement) {
         cockpitProfileMedia.classList.add("has-image");
-        cockpitProfileMedia.innerHTML = `<img src="${state.settings.profilePhoto}" alt="Photo de profil">`;
+        const profileImage = document.createElement("img");
+        profileImage.src = profilePhoto;
+        profileImage.alt = "Photo de profil";
+        cockpitProfileMedia.replaceChildren(profileImage);
       }
       return;
     }
@@ -487,20 +513,20 @@
     if (avatarStyle === "illustration") {
       avatarArt.textContent = "🙂";
       if (cockpitProfileMedia instanceof HTMLElement) {
-        cockpitProfileMedia.innerHTML = "<span>🙂</span>";
+        cockpitProfileMedia.replaceChildren(Object.assign(document.createElement("span"), { textContent: "🙂" }));
       }
       return;
     }
     if (avatarStyle === "logo") {
       avatarArt.textContent = (effectiveCompanyName || effectiveProfileName).slice(0, 1).toUpperCase() || "H";
       if (cockpitProfileMedia instanceof HTMLElement) {
-        cockpitProfileMedia.innerHTML = `<span>${(effectiveCompanyName || effectiveProfileName).slice(0, 1).toUpperCase() || "H"}</span>`;
+        cockpitProfileMedia.replaceChildren(Object.assign(document.createElement("span"), { textContent: (effectiveCompanyName || effectiveProfileName).slice(0, 1).toUpperCase() || "H" }));
       }
       return;
     }
     avatarArt.textContent = effectiveProfileName.slice(0, 1).toUpperCase() || "H";
     if (cockpitProfileMedia instanceof HTMLElement) {
-      cockpitProfileMedia.innerHTML = `<span>${effectiveProfileName.slice(0, 1).toUpperCase() || "H"}</span>`;
+      cockpitProfileMedia.replaceChildren(Object.assign(document.createElement("span"), { textContent: effectiveProfileName.slice(0, 1).toUpperCase() || "H" }));
     }
   }
 
@@ -778,13 +804,14 @@
       ? state.entries.filter((entry) => entry.work_date >= formatIsoDate(weekStart) && entry.work_date <= formatIsoDate(weekEnd))
       : [];
     const weekWorkedMinutes = weekEntries.reduce((sum, entry) => sum + Number(entry.worked_minutes || 0), 0);
-    const weekWorkedDays = weekEntries.reduce((sum, entry) => sum + window.hoursDayTypes.workedFraction(entry.day_type), 0);
-    const configuredWeeklyGoal = Math.max(0, Number(state.settings.weeklyGoal || 0));
-    const weekTargetMinutes = configuredWeeklyGoal || (weekWorkedDays * dailyGoal);
+    const weekTargetMinutes = weekEntries.reduce((sum, entry) => sum + Number(entry.target_minutes || 0), 0);
     const weekBalanceMinutes = weekWorkedMinutes - weekTargetMinutes;
-    const weekOvertimeMinutes = weekEntries.reduce(
-      (sum, entry) => sum + Number(entry.overtime_minutes || 0),
-      0
+    const accountingWeekStart = selectedDateObject
+      ? formatIsoDate(getWeekStart(selectedDateObject, "monday"))
+      : "";
+    const weekOvertimeMinutes = Math.max(
+      0,
+      Number(bootstrap.weeklyOvertimeByStart?.[accountingWeekStart] ?? (weekWorkedMinutes - weekTargetMinutes))
     );
     const weekBalanceHHMM = formatMinutes(Math.abs(weekBalanceMinutes));
     setText("weekTotal", formatMinutes(weekWorkedMinutes));
@@ -801,10 +828,7 @@
     const monthWorkedMinutes = state.entries.reduce((sum, entry) => sum + Number(entry.worked_minutes || 0), 0);
     const monthWorkedDays = state.entries.reduce((sum, entry) => sum + window.hoursDayTypes.workedFraction(entry.day_type), 0);
     const monthTargetMinutes = monthWorkedDays * dailyGoal;
-    const monthOvertimeMinutes = state.entries.reduce(
-      (sum, entry) => sum + Number(entry.overtime_minutes || 0),
-      0
-    );
+    const monthOvertimeMinutes = Number(bootstrap.totalOvertimeMinutes || 0);
     const monthRemainingMinutes = Math.max(0, monthTargetMinutes - monthWorkedMinutes);
     const monthProgress = monthTargetMinutes > 0
       ? Math.max(0, Math.min(100, Math.round((monthWorkedMinutes / monthTargetMinutes) * 100)))
@@ -887,13 +911,16 @@
     let gridHtml = '<div class="calendar-grid">';
     let weekWorkedMinutes = 0;
     let weekTargetMinutes = 0;
-    let weekOvertimeMinutes = 0;
     let weekSummaryIndex = 0;
     const appendWeekSummary = (weekEndDate) => {
       const weekStartIso = formatIsoDate(addDays(weekEndDate, -6));
       const weekEndIso = formatIsoDate(weekEndDate);
       const weekNumber = getIsoWeekNumber(weekEndDate);
       const isEmptyFutureWeek = weekStartIso > todayIso && weekWorkedMinutes === 0;
+      const weekOvertimeMinutes = Math.max(
+        0,
+        Number(bootstrap.weeklyOvertimeByStart?.[weekStartIso] ?? (weekWorkedMinutes - weekTargetMinutes))
+      );
       const summaryHtml = `
         <aside
           class="calendar-week-total-card${isEmptyFutureWeek ? " is-empty-future" : ""}"
@@ -915,7 +942,6 @@
       weekSummaryIndex += 1;
       weekWorkedMinutes = 0;
       weekTargetMinutes = 0;
-      weekOvertimeMinutes = 0;
       return summaryHtml;
     };
     for (let cursor = new Date(gridStart), dayIndex = 0; cursor <= gridEnd; cursor = addDays(cursor, 1), dayIndex += 1) {
@@ -931,7 +957,6 @@
       const entry = entryMap.get(isoDate) || null;
       weekWorkedMinutes += Number(entry?.worked_minutes || 0);
       weekTargetMinutes += Number(entry?.target_minutes || 0);
-      weekOvertimeMinutes += Number(entry?.overtime_minutes || 0);
       const stateLabel = buildStateLabel(entry, isoDate, todayIso);
       const isToday = isoDate === todayIso;
       const isSelected = isoDate === selectedDate;

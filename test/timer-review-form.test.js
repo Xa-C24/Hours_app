@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const { workEntryFingerprint } = require("../services/work-entry-service");
 
 const source = fs.readFileSync(require.resolve("../server"), "utf8");
 const start = source.indexOf("async function renderIndex(");
@@ -15,6 +16,7 @@ async function review(entries, options = {}) {
     getClientSelection: async () => ({ clients: [{ id: 1 }], selectedClient: { id: 1 } }),
     getArchivedClientHistory: async () => [],
     getMonthData: async () => ({ entries, salaryAmountCents: null }),
+    workEntryFingerprint,
     formatDate: () => "2026-10-20",
     isValidDate: value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value),
     DEFAULT_DAY_TYPE: "office", DEFAULT_SETTINGS: {}, DAY_TYPE_FILTERS: [],

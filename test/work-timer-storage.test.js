@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const Database = require("better-sqlite3");
+const projectRoot = path.resolve(__dirname, "..");
 
 test("SQLite timer writes are atomic, isolated per account and retain stopped state", () => {
   const connections = [];
@@ -17,7 +18,7 @@ test("SQLite timer writes are atomic, isolated per account and retain stopped st
         connections.push(connection);
         return connection;
       };
-      return require(name);
+      return name.startsWith(".") ? require(path.resolve(projectRoot, name)) : require(name);
     },
   });
   try {

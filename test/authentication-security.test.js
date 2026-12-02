@@ -14,12 +14,24 @@ function buildDb({ createUserError = null, ensureUserDatabaseError = null, users
   const userStore = new Map(users.map((user) => [user.username, { ...user }]));
   const sessions = new Map();
   const mobileTokens = new Map();
+  const rateLimitBuckets = new Map();
   const calls = { createUser: 0, ensureUserDatabase: 0, cleanup: 0, updateCredentials: 0 };
   return {
     calls,
     userStore,
     sessions,
     mobileTokens,
+    async consumeAuthRateLimitBucket(key, maxAttempts, windowMs) {
+      const now = Date.now();
+      const current = rateLimitBuckets.get(key);
+      if (!current || current.resetAtMs <= now) {
+        rateLimitBuckets.set(key, { count: 1, resetAtMs: now + windowMs });
+        return { allowed: true, remaining: Math.max(0, maxAttempts - 1) };
+      }
+      if (current.count <= maxAttempts) current.count += 1;
+      const allowed = current.count <= maxAttempts;
+      return { allowed, remaining: Math.max(0, maxAttempts - current.count), ...(allowed ? {} : { retryAfterMs: current.resetAtMs - now }) };
+    },
     async getSessionByToken(token) { return sessions.get(token) || null; },
     async touchSession(token, expiresAtMs) {
       const session = sessions.get(token);
@@ -122,6 +134,27 @@ async function postForm(baseUrl, page, fields, context) {
   return { response, html: await response.text() };
 }
 
+test("static resources receive the app security headers", async () => {
+  await withAuthServer({}, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/manifest.json`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+    assert.equal(response.headers.get("x-powered-by"), null);
+    assert.doesNotMatch(response.headers.get("cache-control") || "", /no-store/i);
+  });
+});
+
+test("dynamic authentication and API responses are not cached", async () => {
+  await withAuthServer({}, async (baseUrl) => {
+    const login = await fetch(`${baseUrl}/login`);
+    const apiHealth = await fetch(`${baseUrl}/api/v1/health`);
+    assert.match(login.headers.get("cache-control"), /no-store/i);
+    assert.match(apiHealth.headers.get("cache-control"), /no-store/i);
+  });
+});
+
 test("registration creates the account before provisioning and displays a one-time recovery code", async () => {
   await withAuthServer({}, async (baseUrl, db) => {
     const context = await csrfContext(baseUrl, "register");
@@ -192,6 +225,7 @@ test("password recovery rotates credentials and revokes the account's sessions a
   const user = {
     username: "alice", password_salt: salt, password_hash: hash("old password", salt),
     recovery_code_salt: salt, recovery_code_hash: hash("123456", salt),
+    recovery_code_expires_at_ms: Date.now() + 60_000,
   };
   await withAuthServer({ users: [user] }, async (baseUrl, db) => {
     db.sessions.set("alice-session", { token: "alice-session", username: "alice", expires_at_ms: Date.now() + 60_000 });

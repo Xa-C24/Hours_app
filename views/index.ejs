@@ -825,7 +825,7 @@
 	            <section class="settings-panel settings-v2-panel is-active" data-settings-section="profile" data-settings-form="profile">
 	              <div class="settings-panel-head"><div><span class="section-eyebrow">Profil</span><h3>Votre identité</h3></div></div>
 	              <div class="settings-profile-hero app-card-compact">
-	                <div class="settings-avatar-stack"><div class="settings-avatar-art" aria-hidden="true" data-settings-avatar-art><%= authUser ? authUser.slice(0, 1).toUpperCase() : "H" %></div><input id="settingsProfilePhotoUploadV2" type="file" accept="image/*" hidden data-settings-upload="profilePhoto" /></div>
+	                <div class="settings-avatar-stack"><div class="settings-avatar-art" aria-hidden="true" data-settings-avatar-art><%= authUser ? authUser.slice(0, 1).toUpperCase() : "H" %></div><input id="settingsProfilePhotoUploadV2" type="file" accept="image/png,image/jpeg,image/webp" hidden data-settings-upload="profilePhoto" /></div>
 	                <div class="settings-hero-copy"><span class="settings-profile-kicker">Espace personnel</span><strong data-settings-profile-name><%= _userSettings.profileName || authUser || "Votre espace" %></strong><span data-settings-profile-summary>Les informations visibles dans votre espace personnel.</span></div>
 	                <div class="settings-profile-actions"><small class="settings-photo-status" data-settings-photo-status><span aria-hidden="true">●</span><%= _userSettings.profilePhoto ? "Photo enregistrée" : "Aucune photo importée" %></small><button type="button" class="button-link button-neutral" data-settings-photo-trigger data-ripple><span aria-hidden="true">↗</span> Changer la photo</button></div>
 	              </div>
@@ -890,7 +890,7 @@
 		                <div class="settings-avatar-stack">
 		                  <div class="settings-avatar-art" aria-hidden="true" data-settings-avatar-art><%= authUser ? authUser.slice(0, 1).toUpperCase() : "H" %></div>
 		                  <button type="button" class="button-link button-neutral" data-settings-photo-trigger data-ripple>Changer la photo</button>
-		                  <input id="settingsProfilePhotoUpload" type="file" accept="image/*" hidden data-settings-upload="profilePhoto" />
+		                  <input id="settingsProfilePhotoUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden data-settings-upload="profilePhoto" />
 		                </div>
 		                <div class="settings-hero-copy">
 		                  <strong data-settings-profile-name><%= _userSettings.profileName || authUser || "Votre espace" %></strong>
@@ -1113,11 +1113,11 @@
 			                </article>
 			                <article class="settings-info-item">
 			                  <strong>Mode d'authentification</strong>
-			                  <span>Session locale active sur ce navigateur.</span>
+			                  <span>Session Web active sur ce navigateur.</span>
 			                </article>
 			                <article class="settings-info-item">
 			                  <strong>Actions sensibles</strong>
-			                  <span>Mot de passe et 2FA demandent un backend d’authentification dédié.</span>
+			                  <span>Connexion et récupération par code disponibles. Le changement de mot de passe et la 2FA ne sont pas encore proposés ici.</span>
 			                </article>
 			              </div>
 		            </section>
@@ -1173,7 +1173,7 @@
 		                <strong>Roadmap locale</strong>
 		                <span>1. Fiabiliser paramètres et préférences.</span>
 		                <span>2. Étendre les exports PDF et Excel.</span>
-		                <span>3. Brancher une vraie couche sécurité pour mot de passe, sessions et 2FA.</span>
+		                <span>3. Ajouter le changement de mot de passe, la gestion des sessions et étudier la 2FA.</span>
 		              </article>
 		            </section>
 	          </div>
@@ -1220,7 +1220,7 @@
         const _weekEntries = _todayWeekStart ? entries.filter((entry) => entry.week_start === _todayWeekStart) : [];
         const _weekTotalMinutes = _weekEntries.reduce((sum, entry) => sum + Number(entry.worked_minutes || 0), 0);
         const _weekTargetMinutes = _weekEntries.reduce((sum, entry) => sum + Number(entry.target_minutes || 0), 0);
-	        const _weekOvertimeMinutes = _weekEntries.reduce((sum, entry) => sum + Number(entry.overtime_minutes || 0), 0);
+	        const _weekOvertimeMinutes = Math.max(0, Number(weeklyOvertimeByStart && weeklyOvertimeByStart[_todayWeekStart] || 0));
         const _weekBalanceMinutes = _weekTotalMinutes - _weekTargetMinutes;
         const _weekWorkedDays = _weekEntries.reduce((sum, entry) => sum + (entry.is_worked_day ? 1 : 0), 0);
         const _weekTotalHHMM = `${String(Math.floor(Math.max(0, _weekTotalMinutes) / 60)).padStart(2, "0")}:${String(Math.max(0, _weekTotalMinutes) % 60).padStart(2, "0")}`;
@@ -1238,8 +1238,7 @@
         const _monthAverageHHMM = `${String(Math.floor(Math.max(0, _monthAverageMinutes) / 60)).padStart(2, "0")}:${String(Math.max(0, _monthAverageMinutes) % 60).padStart(2, "0")}`;
         const _monthTargetMinutes = entries.reduce((sum, entry) => sum + Number(entry.target_minutes || 0), 0);
         const _monthTargetHHMM = `${String(Math.floor(Math.max(0, _monthTargetMinutes) / 60)).padStart(2, "0")}:${String(Math.max(0, _monthTargetMinutes) % 60).padStart(2, "0")}`;
-	        const _monthOvertimeMinutes = entries.reduce((sum, entry) => sum + Number(entry.overtime_minutes || 0), 0);
-        const _monthOvertimeHHMM = `${String(Math.floor(_monthOvertimeMinutes / 60)).padStart(2, "0")}:${String(_monthOvertimeMinutes % 60).padStart(2, "0")}`;
+	        const _monthOvertimeHHMM = totalOvertimeHHMM;
         const _monthRemainingMinutes = Math.max(0, _monthTargetMinutes - totalMinutes);
         const _monthRemainingHHMM = `${String(Math.floor(_monthRemainingMinutes / 60)).padStart(2, "0")}:${String(_monthRemainingMinutes % 60).padStart(2, "0")}`;
         const _monthProgress = _monthTargetMinutes > 0 ? Math.max(0, Math.min(100, Math.round((totalMinutes / _monthTargetMinutes) * 100))) : 0;
@@ -1498,7 +1497,9 @@
 			          <input type="hidden" name="selectedMonth" value="<%= selectedMonth %>" />
 			          <input type="hidden" name="clientId" value="<%= _selectedClientId %>" />
 			          <input type="hidden" name="originalWorkDate" value="<%= formData.originalWorkDate || '' %>" />
+			          <input type="hidden" name="originalWorkEntryFingerprint" value="<%= typeof originalWorkEntryFingerprint === "string" ? originalWorkEntryFingerprint : "" %>" />
 			          <input type="hidden" name="confirmReplace" value="" data-confirm-replace-input />
+			          <input type="hidden" name="replaceTargetFingerprint" value="<%= typeof replaceTargetFingerprint === "string" ? replaceTargetFingerprint : "" %>" />
 
 
 <div class="entry-shell">
@@ -2018,9 +2019,31 @@
                   <span class="calendar-summary-chip-label stat-label">Heures sup</span>
                   <strong class="stat-value"><%= totalOvertimeHHMM %></strong>
                 </div>
-                <div class="calendar-summary-chip stat-card">
-                  <span class="calendar-summary-chip-label stat-label">Salaire net</span>
+                <div class="calendar-summary-chip stat-card salary-summary-chip">
+                  <details class="salary-editor" <%= _showSalaryEditor ? "open" : "" %>>
+                    <summary class="salary-editor-summary">
+                      <span class="calendar-summary-chip-label stat-label">Salaire net</span>
+                      <span class="salary-editor-trigger" aria-hidden="true">+</span>
+                    </summary>
+                    <form action="/pay-period-salary" method="post" class="salary-editor-panel">
+                      <input type="hidden" name="selectedMonth" value="<%= selectedMonth %>" />
+                      <input type="hidden" name="clientId" value="<%= _selectedClientId %>" />
+                      <label for="salaryAmountInline">Salaire net du mois</label>
+                      <input
+                        id="salaryAmountInline"
+                        name="salaryAmount"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputmode="decimal"
+                        value="<%= salaryAmountInput %>"
+                        placeholder="Ex. 2500,00"
+                      />
+                      <button type="submit">Enregistrer</button>
+                    </form>
+                  </details>
                   <strong class="stat-value"><%= salaryAmountDisplay %></strong>
+                  <span class="salary-value-sub">Taux horaire : <%= hourlyRateDisplay || "Non disponible" %></span>
                 </div>
               </div>
             </div>
@@ -2086,7 +2109,7 @@
                     data-day-type="<%= calendarDay.dayType || (calendarDay.isWeekend ? 'weekend' : 'empty') %>"
                     data-state-tone="<%= calendarDay.stateTone %>"
                     aria-pressed="<%= calendarDay.isSelected ? 'true' : 'false' %>"
-                    data-hover-tooltip="<%- _buildCalendarTooltipText(calendarDay) %>"
+                    data-hover-tooltip="<%= _buildCalendarTooltipText(calendarDay) %>"
                     aria-label="<%= `${calendarDay.dateLabel} - ${calendarDay.stateLabel}${calendarDay.durationLabel ? ` - ${calendarDay.durationLabel}` : ''}` %>"
                   >
                     <div class="calendar-day-card-head">
@@ -2712,11 +2735,11 @@
 	              </div>
 	              <div class="form-field">
 	                <label class="form-label" for="onboardingProfilePhoto">Photo (facultatif)</label>
-	                <input class="form-input" id="onboardingProfilePhoto" type="file" accept="image/*" data-onboarding-upload="profilePhoto" />
+	                <input class="form-input" id="onboardingProfilePhoto" type="file" accept="image/png,image/jpeg,image/webp" data-onboarding-upload="profilePhoto" />
 	              </div>
 	              <div class="form-field">
 	                <label class="form-label" for="onboardingCompanyLogo">Logo (facultatif)</label>
-	                <input class="form-input" id="onboardingCompanyLogo" type="file" accept="image/*" data-onboarding-upload="companyLogo" />
+	                <input class="form-input" id="onboardingCompanyLogo" type="file" accept="image/png,image/jpeg,image/webp" data-onboarding-upload="companyLogo" />
 	              </div>
 	            </div>
 	            <div class="onboarding-media-grid">
@@ -2868,6 +2891,8 @@
 		      csrfToken: _csrfToken,
 		      settings: _userSettings,
 		      settingsDefaults: settingsDefaults || {},
+	      totalOvertimeMinutes,
+	      weeklyOvertimeByStart,
 		      selectedMonth,
 		      payPeriodLabel,
 		      payPeriodStartDate: _payPeriodStartDate,
@@ -2899,6 +2924,8 @@
 			        payPeriodLabel,
 			        payPeriodStartDate: _payPeriodStartDate,
 			        payPeriodEndDate: _payPeriodEndDate,
+	          totalOvertimeMinutes,
+	          weeklyOvertimeByStart,
 			        entries: entries.map((entry) => ({
 			          work_date: entry.work_date,
 			          work_date_display: entry.work_date_display,
@@ -2916,7 +2943,7 @@
 			          comment_text: entry.comment_text || "",
 			        })),
 			      },
-			    }) %></script>
+			    }).replace(/</g, "\\u003c") %></script>
 		      <script src="/theme.js"></script>
 <script src="/daily-tools.js"></script>
 <script src="/account-backup.js"></script>

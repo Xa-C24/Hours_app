@@ -16,4 +16,13 @@ function postgresConnectionOptions(connectionString) {
   url.searchParams.delete("sslmode");
   return { connectionString: url.toString(), ssl: local && !explicitTls ? false : { rejectUnauthorized: true } };
 }
-module.exports = { postgresConnectionOptions };
+function postgresPoolOptions(connectionString) {
+  return {
+    ...postgresConnectionOptions(connectionString),
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30000,
+    query_timeout: 15000,
+    statement_timeout: 15000,
+  };
+}
+module.exports = { postgresConnectionOptions, postgresPoolOptions };

@@ -214,9 +214,13 @@
           const entry = entriesByDate.get(isoDate);
           if (!(settings.workingDays || [1, 2, 3, 4, 5]).includes(cursor.getDay())) continue;
           if (!entry || isWorkedDayRecord(entry)) {
-            weekTargetMinutes += dailyGoal;
+            const entryTarget = Number(entry?.target_minutes);
+            const targetMinutes = entry && Number.isFinite(entryTarget)
+              ? Math.max(0, entryTarget)
+              : dailyGoal;
+            weekTargetMinutes += targetMinutes;
             if (cursor <= todayDate) {
-              elapsedWeekTargetMinutes += dailyGoal;
+              elapsedWeekTargetMinutes += targetMinutes;
             }
           }
         }

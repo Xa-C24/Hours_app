@@ -2,7 +2,8 @@ const crypto = require("crypto");
 const path = require("path");
 const Database = require("better-sqlite3");
 const { Pool } = require("pg");
-const { postgresConnectionOptions } = require("../services/postgres-connection-options");
+const { postgresPoolOptions } = require("../services/postgres-connection-options");
+const { applyPostgresMigrations } = require("./migrate-postgres-schema");
 
 const sqlitePath = process.env.SQLITE_DB_PATH || path.resolve(__dirname, "..", "data", "hours.db");
 
@@ -71,7 +72,7 @@ function createSqliteConnection() {
 function createPgPool() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error("DATABASE_URL is required.");
-  return new Pool(postgresConnectionOptions(databaseUrl));
+  return new Pool(postgresPoolOptions(databaseUrl));
 }
 
 function getUserDbPath(username) {
@@ -109,153 +110,45 @@ function validateUserDatabase(database, username) {
   }
 }
 
-async function ensurePgSchema() {
-  const pool = createPgPool();
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS users (
-        id BIGSERIAL PRIMARY KEY,
-        username TEXT NOT NULL UNIQUE,
-        password_salt TEXT NOT NULL,
-        password_hash TEXT NOT NULL,
-        recovery_code_salt TEXT,
-        recovery_code_hash TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS sessions (
-        token TEXT PRIMARY KEY,
-        username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-        expires_at_ms BIGINT NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await client.query(`
-      CREATE INDEX IF NOT EXISTS idx_sessions_username
-        ON sessions (username)
-    `);
-    await client.query(`
-      CREATE INDEX IF NOT EXISTS idx_sessions_expires_at_ms
-        ON sessions (expires_at_ms)
-    `);
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS clients (
-        id BIGSERIAL PRIMARY KEY,
-        username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-        company_name TEXT NOT NULL,
-        contact_name TEXT NOT NULL DEFAULT '',
-        email TEXT NOT NULL DEFAULT '',
-        phone TEXT NOT NULL DEFAULT '',
-        address TEXT NOT NULL DEFAULT '',
-        notes TEXT NOT NULL DEFAULT '',
-        company_logo TEXT NOT NULL DEFAULT '',
-        archived_at TIMESTAMPTZ,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await client.query(`
-      CREATE INDEX IF NOT EXISTS idx_clients_username_company_name
-        ON clients (username, company_name)
-    `);
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS work_entries (
-        id BIGSERIAL PRIMARY KEY,
-        username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-        client_id BIGINT NOT NULL REFERENCES clients (id) ON DELETE CASCADE,
-        work_date DATE NOT NULL,
-        day_type TEXT NOT NULL DEFAULT 'office',
-        arrival_time TEXT NOT NULL,
-        departure_time TEXT NOT NULL,
-        lunch_break_minutes INTEGER NOT NULL CHECK (lunch_break_minutes >= 0),
-        worked_minutes INTEGER NOT NULL CHECK (worked_minutes >= 0),
-        comment_text TEXT NOT NULL DEFAULT '',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        UNIQUE (username, client_id, work_date)
-      )
-    `);
-    await client.query(`
-      CREATE INDEX IF NOT EXISTS idx_work_entries_username_client_date
-        ON work_entries (username, client_id, work_date)
-    `);
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS pay_period_salaries (
-        id BIGSERIAL PRIMARY KEY,
-        username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-        client_id BIGINT NOT NULL REFERENCES clients (id) ON DELETE CASCADE,
-        pay_period_month TEXT NOT NULL,
-        salary_amount_cents INTEGER NOT NULL CHECK (salary_amount_cents >= 0),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        UNIQUE (username, client_id, pay_period_month)
-      )
-    `);
-    await client.query(`
-      CREATE INDEX IF NOT EXISTS idx_pay_period_salaries_username_client_month
-        ON pay_period_salaries (username, client_id, pay_period_month)
-    `);
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS settings (
-        username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-        key TEXT NOT NULL,
-        value JSONB NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        PRIMARY KEY (username, key)
-      )
-    `);
-    await client.query(`
-      CREATE INDEX IF NOT EXISTS idx_settings_username
-        ON settings (username)
-    `);
-    await client.query(`CREATE TABLE IF NOT EXISTS mobile_auth_tokens (token_hash TEXT PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE, expires_at_ms BIGINT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ)`);
-    await client.query(`CREATE TABLE IF NOT EXISTS work_timers (username TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE, version INTEGER NOT NULL, state_json TEXT NOT NULL)`);
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-    await pool.end();
-  }
-}
-
-async function migrateUsers(sqlite, pool) {
-  validateAuthDatabase(sqlite);
-
-  const users = sqlite.prepare(`
-    SELECT username, password_salt, password_hash, recovery_code_salt, recovery_code_hash, created_at, updated_at
+function readSourceUsers(sqlite) {
+  const columns = getTableColumns(sqlite, "users");
+  if (!columns.length) throw new Error('Missing required table "users" in auth SQLite DB.');
+  const expiry = columns.includes("recovery_code_expires_at_ms")
+    ? "recovery_code_expires_at_ms"
+    : "NULL AS recovery_code_expires_at_ms";
+  return sqlite.prepare(`
+    SELECT username, password_salt, password_hash, recovery_code_salt, recovery_code_hash, ${expiry}, created_at, updated_at
     FROM users
     ORDER BY id ASC
   `).all();
+}
 
+function validateRecoveryExpiration(value) {
+  if (value === null || value === undefined) return null;
+  const valid = (typeof value === "number" && Number.isSafeInteger(value))
+    || (typeof value === "string" && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)));
+  if (!valid || Number(value) < 0) {
+    throw new Error("Migration stopped: invalid recovery code expiration value.");
+  }
+  return value;
+}
+
+async function migrateUsers(sqlite, pool, users = readSourceUsers(sqlite)) {
+  validateAuthDatabase(sqlite);
   for (const user of users) {
+    const expiresAt = validateRecoveryExpiration(user.recovery_code_expires_at_ms);
     await pool.query(
       `
         INSERT INTO users (
-          username, password_salt, password_hash, recovery_code_salt, recovery_code_hash, created_at, updated_at
+          username, password_salt, password_hash, recovery_code_salt, recovery_code_hash, recovery_code_expires_at_ms, created_at, updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, COALESCE($6::timestamptz, NOW()), COALESCE($7::timestamptz, NOW()))
+        VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, NOW()), COALESCE($8::timestamptz, NOW()))
       `,
-      [
-        user.username,
-        user.password_salt,
-        user.password_hash,
-        user.recovery_code_salt,
-        user.recovery_code_hash,
-        user.created_at,
-        user.updated_at,
-      ]
+      [user.username, user.password_salt, user.password_hash, user.recovery_code_salt, user.recovery_code_hash, expiresAt, user.created_at, user.updated_at]
     );
   }
-
   return users;
 }
-
 async function migrateSessions(sqlite, pool) {
   validateAuthDatabase(sqlite);
 
@@ -508,7 +401,7 @@ async function run() {
   const sqlite = createSqliteConnection();
   const pool = createPgPool();
   try {
-    await ensurePgSchema();
+    await applyPostgresMigrations(pool);
     const result = await runMigration({ sqlite, pool });
     console.log(JSON.stringify(result, null, 2));
   } finally {
@@ -522,10 +415,13 @@ module.exports = {
   USER_DB_REQUIREMENTS,
   createPgPool,
   runMigration,
-  ensurePgSchema,
+  applyPostgresMigrations,
   getUserDbPath,
   validateAuthDatabase,
   validateUserDatabase,
+  readSourceUsers,
+  migrateUsers,
+  validateRecoveryExpiration,
 };
 
 if (require.main === module) {

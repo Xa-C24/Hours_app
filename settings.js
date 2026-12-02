@@ -179,6 +179,86 @@ function normalizeEmail(value, fallback = "") {
   return value.trim().slice(0, 160).toLowerCase();
 }
 
+const MAX_IMAGE_DATA_BYTES = 2 * 1024 * 1024;
+
+function hasValidPngChunkCrc(bytes, offset, length) {
+  let crc = 0xffffffff;
+  for (let index = offset + 4; index < offset + 8 + length; index++) {
+    crc ^= bytes[index];
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return ((crc ^ 0xffffffff) >>> 0) === bytes.readUInt32BE(offset + 8 + length);
+}
+
+function isWellFormedImage(format, bytes) {
+  const kind = format.toLowerCase();
+  if (kind === "png") {
+    if (bytes.length < 45 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return false;
+    let offset = 8;
+    let hasHeader = false;
+    let hasData = false;
+    let hasEnd = false;
+    while (offset + 12 <= bytes.length) {
+      const length = bytes.readUInt32BE(offset);
+      const end = offset + 12 + length;
+      if (end > bytes.length) return false;
+      const type = bytes.toString("ascii", offset + 4, offset + 8);
+      if (!hasValidPngChunkCrc(bytes, offset, length)) return false;
+      if (!hasHeader) {
+        if (type !== "IHDR" || length !== 13) return false;
+        if (!bytes.readUInt32BE(offset + 8) || !bytes.readUInt32BE(offset + 12)) return false;
+        hasHeader = true;
+      } else if (type === "IDAT" && length > 0) hasData = true;
+      if (type === "IEND") {
+        if (length !== 0 || end !== bytes.length) return false;
+        hasEnd = true;
+        break;
+      }
+      offset = end;
+    }
+    return hasHeader && hasData && hasEnd;
+  }
+  if (kind === "jpeg") {
+    if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) return false;
+    let offset = 2;
+    let hasFrame = false;
+    while (offset < bytes.length - 2) {
+      if (bytes[offset++] !== 0xff) return false;
+      while (bytes[offset] === 0xff) offset++;
+      const marker = bytes[offset++];
+      if (marker === 0xda) {
+        if (!hasFrame || offset + 2 > bytes.length) return false;
+        const scanLength = bytes.readUInt16BE(offset);
+        return scanLength >= 2 && offset + scanLength < bytes.length - 2;
+      }
+      if (marker === 0xd9 || marker === 0x00) return false;
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      if (offset + 2 > bytes.length) return false;
+      const length = bytes.readUInt16BE(offset);
+      if (length < 2 || offset + length > bytes.length) return false;
+      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+        if (length < 7 || !bytes.readUInt16BE(offset + 3) || !bytes.readUInt16BE(offset + 5)) return false;
+        hasFrame = true;
+      }
+      offset += length;
+    }
+    return false;
+  }
+  if (kind === "webp") {
+    if (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP" || bytes.readUInt32LE(4) + 8 !== bytes.length) return false;
+    let offset = 12;
+    while (offset + 8 <= bytes.length) {
+      const type = bytes.toString("ascii", offset, offset + 4);
+      const length = bytes.readUInt32LE(offset + 4);
+      const end = offset + 8 + length + (length % 2);
+      if (end > bytes.length) return false;
+      if (["VP8 ", "VP8L", "VP8X"].includes(type) && length > 0) return true;
+      offset = end;
+    }
+  }
+  return false;
+}
+
 function normalizeImageData(value) {
   if (typeof value !== "string") {
     return "";
@@ -187,7 +267,12 @@ function normalizeImageData(value) {
   if (!trimmed) {
     return "";
   }
-  return trimmed.startsWith("data:image/") ? trimmed : "";
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(trimmed);
+  if (!match || trimmed.length > Math.ceil(MAX_IMAGE_DATA_BYTES * 4 / 3) + 64) return "";
+  const [, format, payload] = match;
+  const bytes = Buffer.from(payload, "base64");
+  if (!bytes.length || bytes.length > MAX_IMAGE_DATA_BYTES || bytes.toString("base64") !== payload) return "";
+  return isWellFormedImage(format, bytes) ? trimmed : "";
 }
 
 function normalizeOnboarding(value) {
@@ -305,4 +390,5 @@ module.exports = {
   normalizeSettingsPatch,
   mergeSettings,
   formatMinutesAsHHMM,
+  normalizeImageData,
 };

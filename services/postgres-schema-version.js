@@ -1,0 +1,3 @@
+const POSTGRES_SCHEMA_VERSION = 2;
+
+module.exports = { POSTGRES_SCHEMA_VERSION };

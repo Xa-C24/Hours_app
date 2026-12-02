@@ -120,31 +120,34 @@ Local behavior remains unchanged:
 
 ## PWA in production
 
-The app is close to installable in production:
+The repository contains the PWA integration:
 
-- `manifest.json` exists
-- service worker registration exists
-- app will be served over HTTPS on Render
+- `public/manifest.json` declares standalone display, app scope, and SVG/PNG icons, including 192×192 and 512×512 PNG assets
+- the authentication pages register `public/sw.js`
+- the service worker caches an explicit allowlist of static assets; it does not cache authenticated pages or API responses
 
-Current caveat:
+This repository state does not verify the live HTTPS setup or installation behavior on target browsers/devices. The PWA is not a complete offline application: saving entries, loading account data, and using timers require a network connection.
 
-- the manifest only declares an SVG icon; some install surfaces work better with PNG icons (`192x192` and `512x512`)
+The checks in `test/pwa-assets.test.js` validate repository assets and markup; they do not confirm installation or service-worker updates in a deployed environment.
 
 ## Recommended future production improvements
 
-Minimal improvements already added:
+The repository currently includes:
 
-- `healthz` route
-- basic security headers
-- bind on `0.0.0.0`
+- a `/healthz` route and graceful server shutdown
+- security headers on dynamic and static responses, plus `no-store` on dynamic responses
+- server-side timer persistence
+- PostgreSQL schema migration v2, including shared, hashed authentication rate-limit buckets
+- web-session tokens hashed in the database, with compatibility for existing plaintext session rows
 
-Recommended next steps:
+Before a public launch:
 
-1. Add PNG icons to `manifest.json`
-2. Add cache strategy to the service worker
-3. Add request logging and database health checks
-4. Add structured request logging
-5. Add backup/export strategy for user data
+1. Apply `npm run migrate:postgres:schema` with the migrator role before starting the application with an app role that has no DDL permissions.
+2. Configure encrypted, durable database backups and run isolated restore exercises; the local synthetic drill does not prove provider backups or production restore.
+3. Verify HTTPS, certificate validation, HSTS ownership, and the domain actually used. This repository does not establish the hosted TLS state.
+4. Configure alerting and an incident/rollback procedure, then verify them against the selected host.
+5. Test login limits across multiple running instances and verify session expiry, logout, and legacy session compatibility in the hosted preproduction environment.
+6. Verify installation and service-worker updates on supported browsers and devices.
 
 ## Optional migration from SQLite to PostgreSQL
 

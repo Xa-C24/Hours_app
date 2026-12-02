@@ -25,13 +25,15 @@ const APPLICATION_TABLES = [
 ];
 const migration = fs.readFileSync(path.resolve(__dirname, "..", "migrations", "001_tenant_client_ownership.sql"), "utf8");
 const rollback = fs.readFileSync(path.resolve(__dirname, "..", "migrations", "001_tenant_client_ownership.rollback.sql"), "utf8");
-const postgresAdapter = fs.readFileSync(path.resolve(__dirname, "..", "db-postgres.js"), "utf8");
 const referenceSchema = fs.readFileSync(path.resolve(__dirname, "..", "schema.sql"), "utf8");
+const schemaMigrator = fs.readFileSync(path.resolve(__dirname, "..", "scripts", "migrate-postgres-schema.js"), "utf8");
 
 test("M01 schema and migration declare owner-matched client relationships", () => {
-  for (const source of [postgresAdapter, referenceSchema]) {
-    assert.match(source, /FOREIGN KEY \(username, client_id\)\s+REFERENCES clients \(username, id\) ON DELETE CASCADE/);
-    assert.match(source, /UNIQUE \(username, id\)/);
+  const ownerClientForeignKey = /FOREIGN KEY\s*\(\s*username\s*,\s*client_id\s*\)\s+REFERENCES\s+clients\s*\(\s*username\s*,\s*id\s*\)\s+ON DELETE CASCADE/i;
+  const ownerClientUniqueKey = /UNIQUE\s*\(\s*username\s*,\s*id\s*\)/i;
+  for (const source of [referenceSchema, schemaMigrator]) {
+    assert.match(source, ownerClientForeignKey);
+    assert.match(source, ownerClientUniqueKey);
   }
   assert.match(migration, /LOCK TABLE clients, work_entries, pay_period_salaries/);
   assert.match(migration, /M01 ownership preflight failed/);

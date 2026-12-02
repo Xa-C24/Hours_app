@@ -1,4 +1,10 @@
 const { Pool } = require("pg");
+const { createDatabaseInitializer } = require("./services/database-initializer");
+const { workEntryFingerprint } = require("./services/work-entry-service");
+const { logSafeError } = require("./services/server-reliability");
+const { hashSessionToken, sessionTokenLookupValues } = require("./services/session-token");
+const { hashRateLimitKey } = require("./services/auth-rate-limit");
+const { POSTGRES_SCHEMA_VERSION } = require("./services/postgres-schema-version");
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -6,192 +12,21 @@ if (!connectionString) {
   throw new Error("DATABASE_URL is required for PostgreSQL mode.");
 }
 
-const { postgresConnectionOptions } = require("./services/postgres-connection-options");
-const pool = new Pool(postgresConnectionOptions(connectionString));
+const { postgresPoolOptions } = require("./services/postgres-connection-options");
+const pool = new Pool(postgresPoolOptions(connectionString));
+pool.on("error", (error) => logSafeError("postgres_idle_client_error", error));
 let poolClosePromise = null;
+let rateLimitBucketOperations = 0;
 
 function close() {
   if (!poolClosePromise) poolClosePromise = pool.end();
   return poolClosePromise;
 }
 
-let initPromise = null;
+const initializeDatabase = createDatabaseInitializer(pool);
 
 function nowIsoString() {
   return new Date().toISOString();
-}
-
-async function initializeDatabase() {
-  if (!initPromise) {
-    initPromise = (async () => {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS users (
-            id BIGSERIAL PRIMARY KEY,
-            username TEXT NOT NULL UNIQUE,
-            password_salt TEXT NOT NULL,
-            password_hash TEXT NOT NULL,
-            recovery_code_salt TEXT,
-            recovery_code_hash TEXT,
-            recovery_code_expires_at_ms BIGINT,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-          )
-        `);
-
-        await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_code_expires_at_ms BIGINT`);
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS sessions (
-            token TEXT PRIMARY KEY,
-            username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-            expires_at_ms BIGINT NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-          )
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_sessions_username
-            ON sessions (username)
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_sessions_expires_at_ms
-            ON sessions (expires_at_ms)
-        `);
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS mobile_auth_tokens (
-            token_hash TEXT PRIMARY KEY,
-            username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-            expires_at_ms BIGINT NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            last_used_at TIMESTAMPTZ,
-            revoked_at TIMESTAMPTZ
-          )
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_mobile_auth_tokens_username
-            ON mobile_auth_tokens (username)
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_mobile_auth_tokens_expires_at_ms
-            ON mobile_auth_tokens (expires_at_ms)
-        `);
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS clients (
-            id BIGSERIAL PRIMARY KEY,
-            username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-            company_name TEXT NOT NULL,
-            contact_name TEXT NOT NULL DEFAULT '',
-            email TEXT NOT NULL DEFAULT '',
-            phone TEXT NOT NULL DEFAULT '',
-            address TEXT NOT NULL DEFAULT '',
-            notes TEXT NOT NULL DEFAULT '',
-            company_logo TEXT NOT NULL DEFAULT '',
-            archived_at TIMESTAMPTZ,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            CONSTRAINT clients_username_id_unique UNIQUE (username, id)
-          )
-        `);
-
-        await client.query(`
-          ALTER TABLE clients
-          ADD COLUMN IF NOT EXISTS company_logo TEXT NOT NULL DEFAULT ''
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_clients_username_company_name
-            ON clients (username, company_name)
-        `);
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS work_entries (
-            id BIGSERIAL PRIMARY KEY,
-            username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-            client_id BIGINT NOT NULL,
-            work_date DATE NOT NULL,
-            day_type TEXT NOT NULL DEFAULT 'office',
-            arrival_time TEXT NOT NULL,
-            departure_time TEXT NOT NULL,
-            lunch_break_minutes INTEGER NOT NULL CHECK (lunch_break_minutes >= 0),
-            worked_minutes INTEGER NOT NULL CHECK (worked_minutes >= 0),
-            comment_text TEXT NOT NULL DEFAULT '',
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            UNIQUE (username, client_id, work_date),
-            CONSTRAINT work_entries_owner_client_fk
-              FOREIGN KEY (username, client_id)
-              REFERENCES clients (username, id) ON DELETE CASCADE
-          )
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_work_entries_username_client_date
-            ON work_entries (username, client_id, work_date)
-        `);
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS pay_period_salaries (
-            id BIGSERIAL PRIMARY KEY,
-            username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-            client_id BIGINT NOT NULL,
-            pay_period_month TEXT NOT NULL,
-            salary_amount_cents INTEGER NOT NULL CHECK (salary_amount_cents >= 0),
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            UNIQUE (username, client_id, pay_period_month),
-            CONSTRAINT pay_period_salaries_owner_client_fk
-              FOREIGN KEY (username, client_id)
-              REFERENCES clients (username, id) ON DELETE CASCADE
-          )
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_pay_period_salaries_username_client_month
-            ON pay_period_salaries (username, client_id, pay_period_month)
-        `);
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS settings (
-            username TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
-            key TEXT NOT NULL,
-            value JSONB NOT NULL,
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            PRIMARY KEY (username, key)
-          )
-        `);
-
-        await client.query(`
-          CREATE INDEX IF NOT EXISTS idx_settings_username
-            ON settings (username)
-        `);
-
-        await client.query(`
-          CREATE TABLE IF NOT EXISTS work_timers (
-            username TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
-            version INTEGER NOT NULL,
-            state_json TEXT NOT NULL
-          )
-        `);
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-      } finally {
-        client.release();
-      }
-    })();
-  }
-
-  return initPromise;
 }
 
 function mapClientRow(row) {
@@ -425,6 +260,55 @@ async function getWorkEntryByDate(username, clientId, workDate) {
     [username, clientId, workDate]
   );
   return mapWorkEntryRow(result.rows[0] || null);
+}
+
+async function saveWorkEntry(username, entry, originalWorkDate = "", options = {}) {
+  await initializeDatabase();
+  const connection = await pool.connect();
+  let transactionOpen = false;
+  try {
+    await connection.query("BEGIN");
+    transactionOpen = true;
+    const source = originalWorkDate
+      ? (await connection.query("SELECT id,client_id,work_date,day_type,arrival_time,departure_time,lunch_break_minutes,worked_minutes,comment_text FROM work_entries WHERE username=$1 AND client_id=$2 AND work_date=$3 FOR UPDATE", [username, entry.client_id, originalWorkDate])).rows[0]
+      : null;
+    if (originalWorkDate && !source) {
+      await connection.query("ROLLBACK"); transactionOpen = false;
+      return { ok: false, reason: "source_missing" };
+    }
+    if (source && (!options.expectedSourceFingerprint || workEntryFingerprint(mapWorkEntryRow(source)) !== options.expectedSourceFingerprint)) {
+      await connection.query("ROLLBACK"); transactionOpen = false;
+      return { ok: false, reason: "source_changed" };
+    }
+    const target = (await connection.query("SELECT id,client_id,work_date,day_type,arrival_time,departure_time,lunch_break_minutes,worked_minutes,comment_text FROM work_entries WHERE username=$1 AND client_id=$2 AND work_date=$3 FOR UPDATE", [username, entry.client_id, entry.work_date])).rows[0] || null;
+    const sameRecord = source && target && String(source.id) === String(target.id);
+    if (target && !sameRecord) {
+      if (!options.allowReplace) {
+        await connection.query("ROLLBACK"); transactionOpen = false;
+        return { ok: false, reason: "target_exists" };
+      }
+      if (!options.expectedTargetFingerprint || workEntryFingerprint(mapWorkEntryRow(target)) !== options.expectedTargetFingerprint) {
+        await connection.query("ROLLBACK"); transactionOpen = false;
+        return { ok: false, reason: "target_changed" };
+      }
+      await connection.query("DELETE FROM work_entries WHERE username=$1 AND client_id=$2 AND id=$3", [username, entry.client_id, target.id]);
+    }
+    if (source) {
+      await connection.query("UPDATE work_entries SET work_date=$1,day_type=$2,arrival_time=$3,departure_time=$4,lunch_break_minutes=$5,worked_minutes=$6,comment_text=$7,updated_at=NOW() WHERE username=$8 AND client_id=$9 AND id=$10", [entry.work_date,entry.day_type,entry.arrival_time,entry.departure_time,entry.lunch_break_minutes,entry.worked_minutes,entry.comment_text,username,entry.client_id,source.id]);
+    } else if (target) {
+      await connection.query("UPDATE work_entries SET day_type=$1,arrival_time=$2,departure_time=$3,lunch_break_minutes=$4,worked_minutes=$5,comment_text=$6,updated_at=NOW() WHERE username=$7 AND client_id=$8 AND id=$9", [entry.day_type,entry.arrival_time,entry.departure_time,entry.lunch_break_minutes,entry.worked_minutes,entry.comment_text,username,entry.client_id,target.id]);
+    } else {
+      await connection.query("INSERT INTO work_entries (username,client_id,work_date,day_type,arrival_time,departure_time,lunch_break_minutes,worked_minutes,comment_text) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [username,entry.client_id,entry.work_date,entry.day_type,entry.arrival_time,entry.departure_time,entry.lunch_break_minutes,entry.worked_minutes,entry.comment_text]);
+    }
+    await connection.query("COMMIT"); transactionOpen = false;
+    return { ok: true };
+  } catch (error) {
+    if (transactionOpen) { try { await connection.query("ROLLBACK"); } catch (_) { /* preserve the write failure */ } }
+    if (error.code === "23505") return { ok: false, reason: "target_exists" };
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function upsertWorkEntry(username, entry) {
@@ -698,40 +582,77 @@ async function upsertSession(session) {
         expires_at_ms = EXCLUDED.expires_at_ms,
         updated_at = EXCLUDED.updated_at
     `,
-    [session.token, session.username, session.expires_at_ms, nowIsoString()]
+    [hashSessionToken(session.token), session.username, session.expires_at_ms, nowIsoString()]
   );
 }
 
 async function getSessionByToken(token) {
   await initializeDatabase();
+  const [hashedToken, legacyToken] = sessionTokenLookupValues(token);
   const result = await pool.query(
     `
       SELECT token, username, expires_at_ms
       FROM sessions
-      WHERE token = $1
+      WHERE token = $1 OR token = $2
+      ORDER BY CASE WHEN token = $1 THEN 0 ELSE 1 END
+      LIMIT 1
     `,
-    [token]
+    [hashedToken, legacyToken]
   );
-  return result.rows[0] || null;
+  return result.rows[0] ? { ...result.rows[0], token } : null;
 }
 
 async function touchSession(token, expiresAtMs) {
   await initializeDatabase();
   const result = await pool.query(
-    `UPDATE sessions SET expires_at_ms = $2, updated_at = $3 WHERE token = $1`,
-    [token, expiresAtMs, nowIsoString()]
+    `UPDATE sessions SET expires_at_ms = $3, updated_at = $4 WHERE token = $1 OR token = $2`,
+    [...sessionTokenLookupValues(token), expiresAtMs, nowIsoString()]
   );
   return result.rowCount === 1;
 }
 
 async function deleteSession(token) {
   await initializeDatabase();
-  await pool.query(`DELETE FROM sessions WHERE token = $1`, [token]);
+  await pool.query(`DELETE FROM sessions WHERE token = $1 OR token = $2`, sessionTokenLookupValues(token));
 }
 
 async function deleteExpiredSessions(nowMs) {
   await initializeDatabase();
   await pool.query(`DELETE FROM sessions WHERE expires_at_ms <= $1`, [nowMs]);
+}
+
+async function consumeAuthRateLimitBucket(key, maxAttempts, windowMs) {
+  await initializeDatabase();
+  const nowMs = Date.now();
+  const normalizedMax = Math.max(1, Math.floor(Number(maxAttempts) || 1));
+  const normalizedWindow = Math.max(1, Math.floor(Number(windowMs) || 1));
+  const result = await pool.query(`
+    INSERT INTO auth_rate_limit_buckets (key_hash, attempt_count, reset_at_ms)
+    VALUES ($1, 1, $2::bigint + $3::bigint)
+    ON CONFLICT (key_hash) DO UPDATE SET
+      attempt_count = CASE
+        WHEN auth_rate_limit_buckets.reset_at_ms <= $2::bigint THEN 1
+        WHEN auth_rate_limit_buckets.attempt_count <= $4 THEN auth_rate_limit_buckets.attempt_count + 1
+        ELSE auth_rate_limit_buckets.attempt_count
+      END,
+      reset_at_ms = CASE
+        WHEN auth_rate_limit_buckets.reset_at_ms <= $2::bigint THEN $2::bigint + $3::bigint
+        ELSE auth_rate_limit_buckets.reset_at_ms
+      END
+    RETURNING attempt_count, reset_at_ms
+  `, [hashRateLimitKey(key), nowMs, normalizedWindow, normalizedMax]);
+  rateLimitBucketOperations += 1;
+  if (rateLimitBucketOperations % 256 === 0) {
+    await pool.query("DELETE FROM auth_rate_limit_buckets WHERE reset_at_ms <= $1", [nowMs]);
+  }
+  const attemptCount = Number(result.rows[0].attempt_count);
+  const resetAtMs = Number(result.rows[0].reset_at_ms);
+  const allowed = attemptCount <= normalizedMax;
+  return {
+    allowed,
+    remaining: Math.max(0, normalizedMax - attemptCount),
+    ...(allowed ? {} : { retryAfterMs: Math.max(0, resetAtMs - nowMs) }),
+  };
 }
 
 async function createMobileAuthToken(token) {
@@ -789,11 +710,10 @@ async function deleteExpiredMobileAuthTokens(nowMs) {
 
 async function healthCheck() {
   await initializeDatabase();
-  const result = await pool.query("SELECT 1 AS ok");
-  return {
-    ok: Boolean(result.rows[0] && Number(result.rows[0].ok) === 1),
-    engine: "postgres",
-  };
+  const table = await pool.query("SELECT to_regclass('public.hours_schema_migrations') IS NOT NULL AS migration_table_exists");
+  if (!table.rows[0]?.migration_table_exists) return { ok: false, engine: "postgres" };
+  const result = await pool.query("SELECT EXISTS (SELECT 1 FROM hours_schema_migrations WHERE version >= $1) AS ready", [POSTGRES_SCHEMA_VERSION]);
+  return { ok: Boolean(result.rows[0]?.ready), engine: "postgres" };
 }
 
 async function getWorkTimer(username) {
@@ -889,6 +809,7 @@ module.exports = {
   getWorkEntriesByClient,
   getWorkEntryByDate,
   upsertWorkEntry,
+  saveWorkEntry,
   deleteWorkEntry,
   upsertPayPeriodSalary,
   deletePayPeriodSalary,
@@ -906,6 +827,7 @@ module.exports = {
   touchSession,
   deleteSession,
   deleteExpiredSessions,
+  consumeAuthRateLimitBucket,
   createMobileAuthToken,
   getMobileAuthTokenByHash,
   touchMobileAuthToken,

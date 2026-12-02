@@ -90,11 +90,14 @@
     if (!target) {
       return;
     }
-    if (!value) {
+    if (typeof value !== "string" || value.length > 2796300 || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)) {
       target.textContent = fallbackLabel;
       return;
     }
-    target.innerHTML = `<img src="${value}" alt="">`;
+    const image = document.createElement("img");
+    image.src = value;
+    image.alt = "";
+    target.replaceChildren(image);
   }
 
   function syncFieldsFromSettings(settings = getSettings()) {

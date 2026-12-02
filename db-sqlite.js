@@ -2,6 +2,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const Database = require("better-sqlite3");
+const { workEntryFingerprint } = require("./services/work-entry-service");
+const { hashSessionToken, sessionTokenLookupValues } = require("./services/session-token");
+const { hashRateLimitKey } = require("./services/auth-rate-limit");
 
 const defaultDbPath = path.resolve(__dirname, "data", "hours.db");
 const configuredDbPath =
@@ -57,6 +60,15 @@ CREATE INDEX IF NOT EXISTS idx_sessions_username
 
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at_ms
   ON sessions (expires_at_ms);
+
+CREATE TABLE IF NOT EXISTS auth_rate_limit_buckets (
+  key_hash TEXT PRIMARY KEY,
+  attempt_count INTEGER NOT NULL CHECK (attempt_count >= 1),
+  reset_at_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_rate_limit_buckets_reset_at_ms
+  ON auth_rate_limit_buckets (reset_at_ms);
 
 CREATE TABLE IF NOT EXISTS mobile_auth_tokens (
   token_hash TEXT PRIMARY KEY,
@@ -515,18 +527,20 @@ const getSessionByTokenStmt = authDb.prepare(`
     username,
     expires_at_ms
   FROM sessions
-  WHERE token = ?
+  WHERE token = ? OR token = ?
+  ORDER BY CASE WHEN token = ? THEN 0 ELSE 1 END
+  LIMIT 1
 `);
 
 const touchSessionStmt = authDb.prepare(`
   UPDATE sessions
   SET expires_at_ms = ?, updated_at = datetime('now')
-  WHERE token = ?
+  WHERE token = ? OR token = ?
 `);
 
 const deleteSessionStmt = authDb.prepare(`
   DELETE FROM sessions
-  WHERE token = ?
+  WHERE token = ? OR token = ?
 `);
 
 const deleteExpiredSessionsStmt = authDb.prepare(`
@@ -534,8 +548,25 @@ const deleteExpiredSessionsStmt = authDb.prepare(`
   WHERE expires_at_ms <= ?
 `);
 
+const consumeAuthRateLimitBucketStmt = authDb.prepare(`
+  INSERT INTO auth_rate_limit_buckets (key_hash, attempt_count, reset_at_ms)
+  VALUES (@key_hash, 1, @reset_at_ms)
+  ON CONFLICT(key_hash) DO UPDATE SET
+    attempt_count = CASE
+      WHEN auth_rate_limit_buckets.reset_at_ms <= @now_ms THEN 1
+      WHEN auth_rate_limit_buckets.attempt_count <= @max_attempts THEN auth_rate_limit_buckets.attempt_count + 1
+      ELSE auth_rate_limit_buckets.attempt_count
+    END,
+    reset_at_ms = CASE
+      WHEN auth_rate_limit_buckets.reset_at_ms <= @now_ms THEN @reset_at_ms
+      ELSE auth_rate_limit_buckets.reset_at_ms
+    END
+  RETURNING attempt_count, reset_at_ms
+`);
+
 const userStores = new Map();
 let closePromise = null;
+let rateLimitBucketOperations = 0;
 
 function close() {
   if (closePromise) return closePromise;
@@ -930,6 +961,33 @@ function upsertWorkEntry(username, entry) {
   store.upsertWorkEntryStmt.run(entry);
 }
 
+function saveWorkEntry(username, entry, originalWorkDate = "", options = {}) {
+  const store = getUserStore(username);
+  const transaction = store.database.transaction(() => {
+    const source = originalWorkDate
+      ? store.database.prepare("SELECT id,client_id,work_date,day_type,arrival_time,departure_time,lunch_break_minutes,worked_minutes,comment_text FROM work_entries WHERE client_id=? AND work_date=?").get(entry.client_id, originalWorkDate)
+      : null;
+    if (originalWorkDate && !source) return { ok: false, reason: "source_missing" };
+    if (source && (!options.expectedSourceFingerprint || workEntryFingerprint(source) !== options.expectedSourceFingerprint)) return { ok: false, reason: "source_changed" };
+    const target = store.database.prepare("SELECT id,client_id,work_date,day_type,arrival_time,departure_time,lunch_break_minutes,worked_minutes,comment_text FROM work_entries WHERE client_id=? AND work_date=?").get(entry.client_id, entry.work_date) || null;
+    const sameRecord = source && target && Number(source.id) === Number(target.id);
+    if (target && !sameRecord) {
+      if (!options.allowReplace) return { ok: false, reason: "target_exists" };
+      if (!options.expectedTargetFingerprint || workEntryFingerprint(target) !== options.expectedTargetFingerprint) return { ok: false, reason: "target_changed" };
+      store.database.prepare("DELETE FROM work_entries WHERE client_id=? AND id=?").run(entry.client_id, target.id);
+    }
+    if (source) {
+      store.database.prepare("UPDATE work_entries SET work_date=@work_date,day_type=@day_type,arrival_time=@arrival_time,departure_time=@departure_time,lunch_break_minutes=@lunch_break_minutes,worked_minutes=@worked_minutes,comment_text=@comment_text,updated_at=datetime('now') WHERE client_id=@client_id AND id=@id").run({ ...entry, id: source.id });
+    } else if (target) {
+      store.database.prepare("UPDATE work_entries SET day_type=@day_type,arrival_time=@arrival_time,departure_time=@departure_time,lunch_break_minutes=@lunch_break_minutes,worked_minutes=@worked_minutes,comment_text=@comment_text,updated_at=datetime('now') WHERE client_id=@client_id AND id=@id").run({ ...entry, id: target.id });
+    } else {
+      store.upsertWorkEntryStmt.run(entry);
+    }
+    return { ok: true };
+  });
+  return transaction.immediate();
+}
+
 function deleteWorkEntry(username, clientId, workDate) {
   const store = getUserStore(username);
   store.deleteWorkEntryStmt.run({ client_id: clientId, work_date: workDate });
@@ -1008,23 +1066,48 @@ function updateUserPasswordAndRecoveryCode(user) {
 }
 
 function upsertSession(session) {
-  upsertSessionStmt.run(session);
+  upsertSessionStmt.run({ ...session, token: hashSessionToken(session.token) });
 }
 
 function getSessionByToken(token) {
-  return getSessionByTokenStmt.get(token) || null;
+  const [hashedToken, legacyToken] = sessionTokenLookupValues(token);
+  const session = getSessionByTokenStmt.get(hashedToken, legacyToken, hashedToken);
+  return session ? { ...session, token } : null;
 }
 
 function touchSession(token, expiresAtMs) {
-  return touchSessionStmt.run(expiresAtMs, token).changes === 1;
+  return touchSessionStmt.run(expiresAtMs, ...sessionTokenLookupValues(token)).changes === 1;
 }
 
 function deleteSession(token) {
-  deleteSessionStmt.run(token);
+  deleteSessionStmt.run(...sessionTokenLookupValues(token));
 }
 
 function deleteExpiredSessions(nowMs) {
   deleteExpiredSessionsStmt.run(nowMs);
+}
+
+function consumeAuthRateLimitBucket(key, maxAttempts, windowMs) {
+  const nowMs = Date.now();
+  const normalizedMax = Math.max(1, Math.floor(Number(maxAttempts) || 1));
+  const normalizedWindow = Math.max(1, Math.floor(Number(windowMs) || 1));
+  const result = consumeAuthRateLimitBucketStmt.get({
+    key_hash: hashRateLimitKey(key),
+    now_ms: nowMs,
+    reset_at_ms: nowMs + normalizedWindow,
+    max_attempts: normalizedMax,
+  });
+  rateLimitBucketOperations += 1;
+  if (rateLimitBucketOperations % 256 === 0) {
+    authDb.prepare("DELETE FROM auth_rate_limit_buckets WHERE reset_at_ms <= ?").run(nowMs);
+  }
+  const resetAtMs = Number(result.reset_at_ms);
+  const allowed = Number(result.attempt_count) <= normalizedMax;
+  return {
+    allowed,
+    remaining: Math.max(0, normalizedMax - Number(result.attempt_count)),
+    ...(allowed ? {} : { retryAfterMs: Math.max(0, resetAtMs - nowMs) }),
+  };
 }
 
 function createMobileAuthToken(token) {
@@ -1152,6 +1235,7 @@ module.exports = {
   getWorkEntriesByClient,
   getWorkEntryByDate,
   upsertWorkEntry,
+  saveWorkEntry,
   deleteWorkEntry,
   upsertPayPeriodSalary,
   deletePayPeriodSalary,
@@ -1169,6 +1253,7 @@ module.exports = {
   touchSession,
   deleteSession,
   deleteExpiredSessions,
+  consumeAuthRateLimitBucket,
   createMobileAuthToken,
   getMobileAuthTokenByHash,
   touchMobileAuthToken,

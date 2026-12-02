@@ -65,7 +65,7 @@ test("weekly calendar summary keeps overtime from existing worked and target min
   assert.equal(summaries[0].totalOvertimeHHMM, "01:20");
 });
 
-test("weekly calendar summary does not cancel daily overtime with an under-target day", () => {
+test("weekly calendar summary uses an earlier overtime hour to cover a later short day", () => {
   const { buildCalendarWeekSummaries } = require(serverModulePath);
   const summaries = buildCalendarWeekSummaries([[
     makeDay("2026-08-17", makeWorkedEntry(480)),
@@ -74,7 +74,7 @@ test("weekly calendar summary does not cancel daily overtime with an under-targe
   ]], "2026-08-18");
 
   assert.equal(summaries[0].totalWorkedHHMM, "14:00");
-  assert.equal(summaries[0].totalOvertimeHHMM, "01:00");
+  assert.equal(summaries[0].totalOvertimeHHMM, "00:00");
 });
 
 test("weekly calendar summary includes cross-month weeks on the same monday-sunday line", () => {

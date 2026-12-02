@@ -12,6 +12,7 @@ if (process.env.NODE_ENV === "production" && !hasDatabaseUrl) {
 }
 
 const db = require("./db");
+const { isRecoveryCodeUnexpired } = require("./services/recovery-code");
 const {
   buildPeriodWorkbook,
   buildHistoryWorkbook,
@@ -27,7 +28,7 @@ const {
   normalizeSettingsPatch,
   mergeSettings,
 } = require("./settings");
-const { validateAndPrepareWorkEntry } = require("./services/work-entry-service");
+const { validateAndPrepareWorkEntry, workEntryFingerprint } = require("./services/work-entry-service");
 const { createApiV1Router } = require("./routes/api-v1");
 const {
   createHealthCheckHandler,
@@ -118,6 +119,15 @@ app.set("trust proxy", 1);
 
 app.use(express.json({ limit: "6mb" }));
 app.use(express.urlencoded({ extended: false, limit: "6mb" }));
+
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
+
 app.use(
   "/vendor/emoji-picker-element",
   express.static(path.join(__dirname, "node_modules", "emoji-picker-element"))
@@ -127,7 +137,11 @@ if (IS_DEVELOPMENT) {
 }
 app.use(express.static(path.join(__dirname, "public")));
 
-app.disable("x-powered-by");
+// Dynamic pages and API responses can contain account data; static assets above keep their cache policy.
+app.use((req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 if (IS_DEVELOPMENT) {
   app.get("/__dev-revision", (req, res) => {
@@ -135,13 +149,6 @@ if (IS_DEVELOPMENT) {
     return res.json({ revision: DEVELOPMENT_REVISION });
   });
 }
-
-app.use((req, res, next) => {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "SAMEORIGIN");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-  next();
-});
 
 app.use((req, res, next) => {
   ensureCsrfToken(req, res);
@@ -359,37 +366,6 @@ function ensureCsrfToken(req, res) {
 
 function buildSecurityErrorMessage(actionLabel) {
   return `${actionLabel} impossible pour le moment. Rechargez la page puis réessayez.`;
-}
-
-const authAttemptStore = new Map();
-let authAttemptOperations = 0;
-
-function consumeRateLimitBucket(key, maxAttempts, windowMs) {
-  const now = Date.now();
-  authAttemptOperations += 1;
-  if (authAttemptOperations % 256 === 0) {
-    for (const [bucketKey, bucket] of authAttemptStore) {
-      if (bucket.resetAtMs <= now) authAttemptStore.delete(bucketKey);
-    }
-  }
-  if (!authAttemptStore.has(key) && authAttemptStore.size >= 50000) {
-    const oldestKey = authAttemptStore.keys().next().value;
-    if (oldestKey !== undefined) authAttemptStore.delete(oldestKey);
-  }
-  const entry = authAttemptStore.get(key);
-  if (!entry || entry.resetAtMs <= now) {
-    authAttemptStore.set(key, {
-      count: 1,
-      resetAtMs: now + windowMs,
-    });
-    return { allowed: true, remaining: Math.max(0, maxAttempts - 1) };
-  }
-  if (entry.count >= maxAttempts) {
-    return { allowed: false, remaining: 0, retryAfterMs: entry.resetAtMs - now };
-  }
-  entry.count += 1;
-  authAttemptStore.set(key, entry);
-  return { allowed: true, remaining: Math.max(0, maxAttempts - entry.count) };
 }
 
 function isDuplicateUsernameError(error) {
@@ -774,10 +750,16 @@ function buildCalendarWeekSummaries(calendarWeeks, todayDate) {
       (sum, calendarDay) => sum + Number(calendarDay.entry?.worked_minutes || 0),
       0
     );
-    const totalOvertimeMinutes = calendarWeek.reduce(
-      (sum, calendarDay) => sum + getEntryOvertimeMinutes(calendarDay.entry),
+    const totalTargetMinutes = calendarWeek.reduce(
+      (sum, calendarDay) => sum + Number(calendarDay.entry?.target_minutes || 0),
       0
     );
+    const weeklyOvertimeMinutes = calendarWeek
+      .map((calendarDay) => calendarDay.entry?.weekly_overtime_minutes)
+      .filter((minutes) => Number.isFinite(Number(minutes)));
+    const totalOvertimeMinutes = weeklyOvertimeMinutes.length
+      ? Math.max(...weeklyOvertimeMinutes.map(Number))
+      : Math.max(0, totalWorkedMinutes - totalTargetMinutes);
     const totalRecoveredMinutes = calendarWeek.reduce(
       (sum, calendarDay) => sum + Number(calendarDay.entry?.recovered_minutes || 0),
       0
@@ -803,6 +785,17 @@ function getEntryOvertimeMinutes(entry) {
   const workedMinutes = Number(entry?.worked_minutes || 0);
   const targetMinutes = Number(entry?.target_minutes || 0);
   return Math.max(0, workedMinutes - targetMinutes);
+}
+
+function getNetOvertimeMinutesByWeek(entries) {
+  const balanceByWeek = new Map();
+  for (const entry of entries) {
+    const weekStart = entry.week_start || getWeekStartMonday(entry.work_date);
+    if (!weekStart) continue;
+    const balance = Number(entry.worked_minutes || 0) - Number(entry.target_minutes || 0);
+    balanceByWeek.set(weekStart, (balanceByWeek.get(weekStart) || 0) + balance);
+  }
+  return new Map([...balanceByWeek].map(([weekStart, balance]) => [weekStart, Math.max(0, balance)]));
 }
 
 function decorateWorkEntries(workEntries, dailyGoalMinutes = DAILY_TARGET_MINUTES) {
@@ -863,6 +856,8 @@ function getEmptyMonthData(month) {
     yearEntryCount: 0,
     yearDayTypeCounts: Object.fromEntries(DAY_TYPE_OPTIONS.map((option) => [option.value, 0])),
     totalMinutes: 0,
+    totalOvertimeMinutes: 0,
+    weeklyOvertimeByStart: {},
     totalHHMM: "00:00",
     totalOvertimeHHMM: "00:00",
     totalRecoveredHHMM: "00:00",
@@ -880,11 +875,17 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
   const salaryAmountCents = await db.getPayPeriodSalary(username, clientId, normalizedMonth);
   const yearToDateBounds = getYearToDateBounds(endDate);
   let runningBalanceMinutes = 0;
+  let runningBalanceWeekStart = "";
   const baseEntries = (await db.getWorkEntriesByClient(username, clientId, startDate, endDate)).map((entry) => {
       const dayType = normalizeDayType(entry.day_type) || DEFAULT_DAY_TYPE;
       const targetMinutes = getTargetMinutesForDayType(dayType, dailyGoalMinutes);
       const overtimeMinutes = getEntryOvertimeMinutes({ ...entry, target_minutes: targetMinutes });
       const missingMinutes = Math.max(0, targetMinutes - entry.worked_minutes);
+      const weekStart = getWeekStartMonday(entry.work_date);
+      if (weekStart !== runningBalanceWeekStart) {
+        runningBalanceMinutes = 0;
+        runningBalanceWeekStart = weekStart;
+      }
       const recoveredMinutes = Math.min(Math.max(0, runningBalanceMinutes), missingMinutes);
 
       runningBalanceMinutes += entry.worked_minutes - targetMinutes;
@@ -895,7 +896,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
         day_type_display: getDayTypeConfig(dayType).label,
         target_minutes: targetMinutes,
         is_worked_day: isWorkedDayType(dayType),
-        week_start: getWeekStartMonday(entry.work_date),
+        week_start: weekStart,
         work_date_display: formatDateDisplayFr(entry.work_date),
         arrival_time_display: isWorkedDayType(dayType) ? entry.arrival_time : "",
         departure_time_display: isWorkedDayType(dayType) ? entry.departure_time : "",
@@ -922,12 +923,24 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
       recovered_hhmm: entry.recovered_hhmm,
     }])
   );
-  const calendarEntries = decorateWorkEntries(await db.getWorkEntriesByClient(
+  const decoratedCalendarEntries = decorateWorkEntries(await db.getWorkEntriesByClient(
     username,
     clientId,
     calendarGridBounds.startDate,
     calendarGridBounds.endDateExclusive
-  ), dailyGoalMinutes).map((entry) => ({ ...entry, ...(recoveryByWorkDate.get(entry.work_date) || {}) }));
+  ), dailyGoalMinutes);
+  const weeklyOvertimeByStart = getNetOvertimeMinutesByWeek(decoratedCalendarEntries);
+  const attributedWeeklyOvertimeByStart = new Map(
+    [...weeklyOvertimeByStart].map(([weekStart, minutes]) => {
+      const weekEnd = addDaysToDateString(weekStart, 6);
+      return [weekStart, getPayPeriodMonthForDate(weekEnd) === normalizedMonth ? minutes : 0];
+    })
+  );
+  const calendarEntries = decoratedCalendarEntries.map((entry) => ({
+    ...entry,
+    weekly_overtime_minutes: weeklyOvertimeByStart.get(entry.week_start) || 0,
+    ...(recoveryByWorkDate.get(entry.work_date) || {}),
+  }));
   const displayEntries = [];
   let weekTotalMinutes = 0;
   let weekRecoveredMinutes = 0;
@@ -944,7 +957,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
     weekLastWorkDate = entry.work_date;
     weekTotalMinutes += entry.worked_minutes;
     weekRecoveredMinutes += entry.recovered_minutes;
-    weekOvertimeMinutes += entry.overtime_minutes;
+    weekOvertimeMinutes += entry.worked_minutes - entry.target_minutes;
     displayEntries.push(entry);
 
     if (!nextEntry || nextEntry.week_start !== entry.week_start) {
@@ -954,7 +967,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
         week_start: entry.week_start,
         week_color_class: entry.week_color_class,
         week_total_hhmm: formatMinutesToHHMM(weekTotalMinutes),
-        week_total_overtime_hhmm: formatMinutesToHHMM(weekOvertimeMinutes),
+        week_total_overtime_hhmm: formatMinutesToHHMM(weeklyOvertimeByStart.get(entry.week_start) || 0),
         week_total_recovered_hhmm: formatMinutesToHHMM(weekRecoveredMinutes),
         week_summary_label: formatWeekSummaryLabelFr(
           weekFirstWorkDate,
@@ -971,7 +984,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
   }
 
   const totalMinutes = entries.reduce((sum, entry) => sum + entry.worked_minutes, 0);
-  const totalOvertimeMinutes = entries.reduce((sum, entry) => sum + entry.overtime_minutes, 0);
+  const totalOvertimeMinutes = [...attributedWeeklyOvertimeByStart.values()].reduce((sum, minutes) => sum + minutes, 0);
   const totalRecoveredMinutes = entries.reduce((sum, entry) => sum + entry.recovered_minutes, 0);
   const workedDayCount = entries.reduce(
     (sum, entry) => sum + dayTypes.workedFraction(entry.day_type),
@@ -1010,6 +1023,8 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
     yearEntryCount: yearEntries.length,
     yearDayTypeCounts,
     totalMinutes,
+    totalOvertimeMinutes,
+    weeklyOvertimeByStart: Object.fromEntries(weeklyOvertimeByStart),
     totalHHMM: formatMinutesToHHMM(totalMinutes),
     totalOvertimeHHMM: formatMinutesToHHMM(totalOvertimeMinutes),
     totalRecoveredHHMM: formatMinutesToHHMM(totalRecoveredMinutes),
@@ -1042,6 +1057,8 @@ function serializeMonthDataForApi(month, clientId, monthData) {
     payPeriodEndDate: monthData.payPeriodEndDate,
     workedDayCount: monthData.workedDayCount,
     totalHHMM: monthData.totalHHMM,
+    totalOvertimeMinutes: monthData.totalOvertimeMinutes,
+    weeklyOvertimeByStart: monthData.weeklyOvertimeByStart,
     totalOvertimeHHMM: monthData.totalOvertimeHHMM,
     totalRecoveredHHMM: monthData.totalRecoveredHHMM,
     dayTypeCounts: monthData.dayTypeCounts,
@@ -1307,6 +1324,8 @@ async function renderIndex(res, options = {}) {
     yearEntryCount,
     yearDayTypeCounts,
     totalMinutes,
+    totalOvertimeMinutes,
+    weeklyOvertimeByStart,
     totalHHMM,
     totalOvertimeHHMM,
     totalRecoveredHHMM,
@@ -1320,6 +1339,7 @@ async function renderIndex(res, options = {}) {
     lunchBreakMinutes: userSettings.defaultPause,
     commentText: "",
     originalWorkDate: "",
+    originalWorkEntryFingerprint: "",
   };
   const editDate = isValidDate(options.editDate) ? options.editDate : "";
   const entryToEdit = editDate ? entries.find((entry) => entry.work_date === editDate) : null;
@@ -1332,6 +1352,7 @@ async function renderIndex(res, options = {}) {
         lunchBreakMinutes: entryToEdit.lunch_break_minutes,
         commentText: entryToEdit.comment_text || "",
         originalWorkDate: entryToEdit.work_date,
+        originalWorkEntryFingerprint: workEntryFingerprint(entryToEdit),
       }
     : editDate ? { date: editDate } : {};
   const mergedFormData = { ...defaultFormData, ...editFormData, ...(options.formData || {}) };
@@ -1340,6 +1361,7 @@ async function renderIndex(res, options = {}) {
     : "";
 
   res.render("index", {
+    originalWorkEntryFingerprint: mergedFormData.originalWorkEntryFingerprint || "",
     clients,
     archivedClients,
     selectedClient,
@@ -1349,6 +1371,7 @@ async function renderIndex(res, options = {}) {
     calendarEntries,
     buildCalendarWeekSummaries,
     displayEntries,
+    weeklyOvertimeByStart,
     payPeriodStartDate,
     payPeriodEndDate,
     payPeriodLabel,
@@ -1376,6 +1399,7 @@ async function renderIndex(res, options = {}) {
     })),
     dayTypeCounts,
     totalMinutes,
+    totalOvertimeMinutes,
     totalHHMM,
     totalOvertimeHHMM,
     totalRecoveredHHMM,
@@ -1466,11 +1490,12 @@ app.use(
     getUserByUsername: (username) => db.getUserByUsername(username),
     hashMobileAuthToken,
     normalizeClientId,
-    rateLimitLoginAttempt: (req) => {
+    rateLimitLoginAttempt: async (req) => {
       const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
       const ip = getRequestIp(req);
-      const identityBucket = consumeRateLimitBucket(`login:${ip}:${username.toLowerCase()}`, AUTH_RATE_LIMITS.login.maxAttempts, AUTH_RATE_LIMITS.login.windowMs);
-      const ipBucket = consumeRateLimitBucket(`login-ip:${ip}`, AUTH_RATE_LIMITS.login.maxAttempts * 10, AUTH_RATE_LIMITS.login.windowMs);
+      const ipBucket = await db.consumeAuthRateLimitBucket(`login-ip:${ip}`, AUTH_RATE_LIMITS.login.maxAttempts * 10, AUTH_RATE_LIMITS.login.windowMs);
+      if (!ipBucket.allowed) return { allowed: false, remaining: 0 };
+      const identityBucket = await db.consumeAuthRateLimitBucket(`login:${ip}:${username.toLowerCase()}`, AUTH_RATE_LIMITS.login.maxAttempts, AUTH_RATE_LIMITS.login.windowMs);
       return identityBucket.allowed && ipBucket.allowed ? identityBucket : { allowed: false, remaining: 0 };
     },
     revokeMobileAuthToken: (tokenHash) => db.revokeMobileAuthToken(tokenHash),
@@ -1550,12 +1575,22 @@ async function requireCsrf(req, res, next) {
 
 function createRateLimitMiddleware(actionKey, actionLabel, options) {
   const { maxAttempts, windowMs } = options;
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
     const ip = getRequestIp(req);
     const rateKey = `${actionKey}:${ip}:${username.toLowerCase()}`;
-    const identityBucket = consumeRateLimitBucket(rateKey, maxAttempts, windowMs);
-    const ipBucket = consumeRateLimitBucket(`${actionKey}-ip:${ip}`, maxAttempts * 10, windowMs);
+    let identityBucket;
+    let ipBucket;
+    try {
+      ipBucket = await db.consumeAuthRateLimitBucket(`${actionKey}-ip:${ip}`, maxAttempts * 10, windowMs);
+      if (!ipBucket.allowed) {
+        identityBucket = { allowed: false, remaining: 0 };
+      } else {
+        identityBucket = await db.consumeAuthRateLimitBucket(rateKey, maxAttempts, windowMs);
+      }
+    } catch (error) {
+      return next(error);
+    }
     const bucket = identityBucket.allowed && ipBucket.allowed ? identityBucket : { allowed: false, remaining: 0 };
     if (bucket.allowed) {
       return next();
@@ -1783,9 +1818,7 @@ app.post("/forgot-password", createRateLimitMiddleware("forgotPassword", "la ré
     user.recovery_code_salt &&
     typeof user.recovery_code_hash === "string" &&
     user.recovery_code_hash;
-  const recoveryCodeExpired = user?.recovery_code_expires_at_ms !== null
-    && user?.recovery_code_expires_at_ms !== undefined
-    && Number(user.recovery_code_expires_at_ms) <= Date.now();
+  const recoveryCodeExpired = !isRecoveryCodeUnexpired(user?.recovery_code_expires_at_ms);
   if (
     !hasRecoveryCode ||
     recoveryCodeExpired ||
@@ -2303,6 +2336,8 @@ app.post("/entries", async (req, res) => {
     selectedMonth,
     originalWorkDate,
     confirmReplace,
+    replaceTargetFingerprint,
+    originalWorkEntryFingerprint,
   } = req.body;
   const preparedEntry = await validateAndPrepareWorkEntry(
     {
@@ -2352,6 +2387,7 @@ app.post("/entries", async (req, res) => {
       error: "Une entrée existe déjà a cette date. Confirmez si vous voulez la remplacer.",
       clientId: client.id,
       showReplaceConfirmation: true,
+      replaceTargetFingerprint: workEntryFingerprint(existingEntryAtTargetDate),
       formData: {
         date,
         dayType: normalizedDayType,
@@ -2360,22 +2396,35 @@ app.post("/entries", async (req, res) => {
         lunchBreakMinutes,
         commentText: normalizedComment,
         originalWorkDate: safeOriginalWorkDate,
+        originalWorkEntryFingerprint,
       },
     });
   }
 
-  await db.upsertWorkEntry(req.authUser, {
-    client_id: client.id,
-    work_date: date,
-    day_type: normalizedDayType,
-    arrival_time: safeArrivalTime,
-    departure_time: safeDepartureTime,
-    lunch_break_minutes: breakMinutes,
-    worked_minutes: workedMinutes,
-    comment_text: normalizedComment,
-  });
-  if (isDateChange) {
-    await db.deleteWorkEntry(req.authUser, client.id, safeOriginalWorkDate);
+  const saveResult = await db.saveWorkEntry(
+    req.authUser,
+    {
+      client_id: client.id,
+      work_date: date,
+      day_type: normalizedDayType,
+      arrival_time: safeArrivalTime,
+      departure_time: safeDepartureTime,
+      lunch_break_minutes: breakMinutes,
+      worked_minutes: workedMinutes,
+      comment_text: normalizedComment,
+    },
+    safeOriginalWorkDate,
+    { allowReplace: confirmReplace === "1", expectedTargetFingerprint: replaceTargetFingerprint, expectedSourceFingerprint: originalWorkEntryFingerprint }
+  );
+  if (!saveResult.ok) {
+    const currentTarget = await db.getWorkEntryByDate(req.authUser, client.id, date);
+    return renderIndex(res, {
+      username: req.authUser, month, clientId: client.id,
+      error: currentTarget ? "Une entrée existe déjà ou a changé. Vérifiez-la avant de confirmer le remplacement." : "La journée source a changé. Rechargez la période avant de réessayer.",
+      showReplaceConfirmation: saveResult.reason === "target_exists" || saveResult.reason === "target_changed",
+      replaceTargetFingerprint: currentTarget ? workEntryFingerprint(currentTarget) : "",
+      formData: { date, dayType: normalizedDayType, arrivalTime, departureTime, lunchBreakMinutes, commentText: normalizedComment, originalWorkDate: safeOriginalWorkDate, originalWorkEntryFingerprint },
+    });
   }
 
   return res.redirect(
