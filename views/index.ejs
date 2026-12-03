@@ -103,7 +103,7 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="/style.css?v=hours-premium-v4-12-20261020" />
+    <link rel="stylesheet" href="/style.css?v=hours-premium-v4-13-20261202" />
     <link rel="stylesheet" href="/liquid-luxury.css?v=liquid-luxury-1" />
     <style>
       html[data-restoring-scroll="true"] body {
@@ -587,6 +587,7 @@
         { key: "appearance", icon: "🎨", label: "Apparence", description: "Thème et confort visuel." },
         { key: "notifications", icon: "🔔", label: "Notifications", description: "Rappels réellement disponibles." },
         { key: "account", icon: "◌", label: "Compte & données", description: "Session et préférences locales." },
+        { key: "subscription", icon: "◇", label: "Mon abonnement", description: "Offre Premium et gestion future." },
       ];
       const _settingsSecondarySections = [
         { key: "help", icon: "?", label: "Aide" },
@@ -746,6 +747,10 @@
                   </span>
                 </div>
                 <div class="user-menu-actions">
+	                <button type="button" class="button-link button-neutral user-menu-link" data-open-settings-workspace data-settings-target="subscription" data-ripple>
+	                  <span class="user-menu-premium-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m4 18 2-11 5 5 4-7 5 13H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M5 21h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+	                  <span><strong>Mon abonnement</strong><small>Offre Hours App Premium</small></span>
+	                </button>
 	                <button type="button" class="button-link button-neutral user-menu-link" data-open-settings-workspace data-settings-target="profile" data-ripple>
                     <span class="user-menu-action-icon" aria-hidden="true">⚙</span>
                     <span><strong>Param&egrave;tres</strong><small>Profil et pr&eacute;f&eacute;rences</small></span>
@@ -877,6 +882,10 @@
 
 	            <section class="settings-panel settings-v2-panel" data-settings-section="help" hidden><div class="settings-panel-head"><div><span class="section-eyebrow">Aide</span><h3>Besoin d'un repère ?</h3></div></div><p class="settings-panel-copy">Utilisez la Command Palette pour aller rapidement à un réglage, ou relancez l'onboarding pour revoir la prise en main.</p><button type="button" class="button-link button-neutral" data-onboarding-relaunch data-ripple>Relancer l'onboarding</button></section>
 	            <section class="settings-panel settings-v2-panel" data-settings-section="about" hidden><div class="settings-panel-head"><div><span class="section-eyebrow">Version</span><h3>App_Hours 0.9</h3></div></div><p class="settings-panel-copy">Usage interne. Les nouveautés sont livrées avec l'application.</p></section>
+	            <section class="settings-panel settings-v2-panel premium-subscription-panel" data-settings-section="subscription" hidden>
+	              <div class="settings-panel-head"><div><span class="section-eyebrow">Hours App Premium</span><h3>Mon abonnement</h3></div></div>
+	              <%- include("partials/premium-subscription-content") %>
+	            </section>
 
 	            <section class="settings-panel" data-settings-section="profile">
 		              <div class="settings-panel-head">
@@ -2382,6 +2391,8 @@
 	                  </div>
 	                  <% } else if (section.key === "account") { %>
 	                  <div class="settings-mobile-stack"><article class="app-card-compact"><strong>Session locale</strong><span>Active sur ce navigateur.</span></article><button type="button" class="button-link button-neutral" data-settings-reset data-ripple>Réinitialiser les préférences</button></div>
+	                  <% } else if (section.key === "subscription") { %>
+	                  <%- include("partials/premium-subscription-content") %>
 			                  <% } else if (section.key === "help") { %>
 			                  <div class="settings-mobile-stack">
 			                    <div class="form-field"><label class="form-label">Recherche</label><input class="form-input" type="search" placeholder="FAQ, exports, calendrier..." data-settings-help-search /></div>
@@ -2944,7 +2955,9 @@
 			        })),
 			      },
 			    }).replace(/</g, "\\u003c") %></script>
+		      <%- include("partials/premium-offer-dialog") %>
 		      <script src="/theme.js"></script>
+		      <script src="/premium-subscription-ui.js?v=premium-subscription-v1" defer></script>
 <script src="/daily-tools.js"></script>
 <script src="/account-backup.js"></script>
 		      <script src="/toast-center.js"></script>

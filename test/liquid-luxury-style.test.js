@@ -73,7 +73,7 @@ test("Liquid Luxury targets the real cockpit and timer elements while preserving
 
 test("Liquid Luxury stylesheet is linked and included in the new service worker cache", () => {
   const sw = read("public/sw.js");
-  assert.match(sw, /hours-static-v35/);
+  assert.match(sw, /hours-static-v36/);
   assert.match(sw, /"\/liquid-luxury\.css"/);
   for (const viewPath of ["views/index.ejs", "views/login.ejs", "views/register.ejs", "views/forgot-password.ejs"]) {
     assert.match(read(viewPath), /\/liquid-luxury\.css\?v=liquid-luxury-1/);

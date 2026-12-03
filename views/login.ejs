@@ -29,7 +29,7 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="/style.css?v=hours-premium-v4-12-20261020" />
+    <link rel="stylesheet" href="/style.css?v=hours-premium-v4-13-20261202" />
     <link rel="stylesheet" href="/liquid-luxury.css?v=liquid-luxury-1" />
   </head>
   <body class="auth-premium-page">
@@ -120,10 +120,29 @@
             <a href="mailto:xperienceweb@protonmail.com" data-ripple>Contacter support technique</a>
           </p>
         </section>
+        <section class="premium-offer-card auth-premium-offer" aria-labelledby="loginPremiumOfferTitle">
+          <div class="premium-offer-card-head">
+            <div><span class="section-eyebrow">Pour aller plus loin</span><h2 id="loginPremiumOfferTitle">Hours App Premium</h2></div>
+            <p class="premium-offer-price"><strong>5 €</strong><span>/ mois</span></p>
+          </div>
+          <p class="premium-offer-summary"><strong>Premier mois offert.</strong> Accédez à toutes les fonctionnalités de l’application.</p>
+          <ul class="premium-offer-highlights">
+            <li>Salaire et taux horaire</li>
+            <li>Analyses détaillées des heures supplémentaires</li>
+            <li>Tous les thèmes et styles</li>
+          </ul>
+          <div class="premium-offer-actions">
+            <a class="premium-offer-primary" href="/register" data-ripple>Commencer mon essai gratuit</a>
+            <button type="button" class="premium-offer-secondary" data-premium-offer-open data-ripple>S’abonner</button>
+          </div>
+          <p class="premium-offer-footnote">L’essai et le paiement ne sont pas encore activés.</p>
+        </section>
       </div>
     </main>
+    <%- include("partials/premium-offer-dialog") %>
     <script src="/theme.js"></script>
     <script src="/login-appearance.js"></script>
+    <script src="/premium-subscription-ui.js?v=premium-subscription-v1" defer></script>
     <script>
       (() => {
         const passwordFields = [...document.querySelectorAll(".password-field")];

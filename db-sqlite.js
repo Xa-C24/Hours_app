@@ -440,6 +440,9 @@ function initializeUserDatabase(database) {
 
 ensureUsersRecoveryColumns(authDb);
 
+const usersHasUserIdColumn = authDb.pragma("table_info(users)")
+  .some((column) => column.name === "user_id");
+
 const getUserByUsernameStmt = authDb.prepare(`
   SELECT
     id,
@@ -461,6 +464,7 @@ const createUserStmt = authDb.prepare(`
     recovery_code_salt,
     recovery_code_hash,
     recovery_code_expires_at_ms,
+    ${usersHasUserIdColumn ? "user_id," : ""}
     created_at,
     updated_at
   )
@@ -471,6 +475,7 @@ const createUserStmt = authDb.prepare(`
     @recovery_code_salt,
     @recovery_code_hash,
     @recovery_code_expires_at_ms,
+    ${usersHasUserIdColumn ? "@user_id," : ""}
     datetime('now'),
     datetime('now')
   )
@@ -1042,6 +1047,7 @@ function createUser(user) {
   createUserStmt.run({
     ...user,
     recovery_code_expires_at_ms: user.recovery_code_expires_at_ms ?? null,
+    ...(usersHasUserIdColumn ? { user_id: user.user_id || crypto.randomUUID() } : {}),
   });
 }
 

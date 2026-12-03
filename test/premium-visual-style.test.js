@@ -32,11 +32,11 @@ test("Premium visual tokens follow the active palette and cover the real app sur
 });
 
 test("Premium stylesheet cache version is consistent across app and auth pages", () => {
-  const version = "hours-premium-v4-12-20261020";
+  const version = "hours-premium-v4-13-20261202";
   for (const view of ["views/index.ejs", "views/login.ejs", "views/register.ejs", "views/forgot-password.ejs"]) {
     assert.match(read(view), new RegExp(`/style\\.css\\?v=${version}`), `${view} uses the refreshed stylesheet`);
   }
-  assert.match(read("public/sw.js"), /hours-static-v35/);
+  assert.match(read("public/sw.js"), /hours-static-v36/);
 });
 
 test("Premium button system covers app and auth controls with semantic and interaction states", () => {

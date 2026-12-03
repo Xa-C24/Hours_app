@@ -32,17 +32,23 @@
   box-shadow: 0 22px 50px color-mix(in srgb, var(--liquid-shadow) 72%, transparent), inset 0 1px 0 color-mix(in srgb, white 62%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--liquid-metal) 18%, transparent);
 }
 
-:root[data-style="liquid-luxury"] :is(.premium-surface, .app-surface, .app-card, .app-panel, .card, .premium-mini-card, .cockpit-panel, .entry-card, .pay-period-card, .settings-profile-hero, .calendar-panel, .history-entry-card) {
+:root[data-style="liquid-luxury"] :is(.premium-surface, .app-surface, .app-card, .app-panel, .card, .premium-mini-card, .cockpit-panel, .entry-card, .pay-period-card, .settings-profile-hero, .calendar-panel, .history-entry-card, .premium-offer-card, .premium-register-note, .premium-plan-card, .premium-management-panel, .premium-state-preview, .premium-offer-dialog-content) {
   border-color: var(--liquid-edge);
   border-radius: 1.2rem;
   background: var(--liquid-surface);
   box-shadow: 0 14px 30px color-mix(in srgb, var(--liquid-shadow) 58%, transparent), inset 0 1px 0 color-mix(in srgb, white 62%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--liquid-metal) 12%, transparent);
 }
 
-:root[data-style="liquid-luxury"] :is(.premium-mini-card, .cockpit-hero-info-card, .cockpit-stat-pill, .calendar-summary-chip, .settings-nav-item, .settings-toggle-card, .settings-info-item, .entry-live-summary-block, .entry-daybar-date, .salary-editor-summary, .user-menu-panel, .notifications-panel, .export-menu-panel) {
+:root[data-style="liquid-luxury"] :is(.premium-mini-card, .cockpit-hero-info-card, .cockpit-stat-pill, .calendar-summary-chip, .settings-nav-item, .settings-toggle-card, .settings-info-item, .entry-live-summary-block, .entry-daybar-date, .salary-editor-summary, .user-menu-panel, .user-menu-premium-icon, .notifications-panel, .export-menu-panel, .premium-billing-notice) {
   border-color: color-mix(in srgb, var(--border) 70%, var(--liquid-metal) 30%);
   background: linear-gradient(135deg, color-mix(in srgb, var(--card-bg) 94%, var(--liquid-highlight) 6%), color-mix(in srgb, var(--card-bg-2) 90%, var(--liquid-metal) 10%));
   box-shadow: 0 8px 20px color-mix(in srgb, var(--liquid-shadow) 46%, transparent), inset 0 1px 0 color-mix(in srgb, white 54%, transparent);
+}
+
+:root[data-style="liquid-luxury"] :is(.premium-offer-primary, .premium-subscribe-button) {
+  border-color: color-mix(in srgb, var(--liquid-metal) 64%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--liquid-metal) 72%, var(--primary) 28%), var(--primary-hover));
+  box-shadow: 0 12px 25px color-mix(in srgb, var(--liquid-shadow) 55%, transparent), inset 0 1px 0 color-mix(in srgb, white 42%, transparent);
 }
 
 :root[data-style="liquid-luxury"] :is(.cockpit-hero-progress, .cockpit-progress-item, .work-timer, .history-entry-metric, .day-details-empty) {

@@ -65,6 +65,68 @@ test("SQLite stores only hashed web-session tokens and keeps legacy sessions usa
   }
 });
 
+test("SQLite supplies a UUID when an existing auth schema guards the user_id column", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hours-user-id-sqlite-"));
+  const dbPath = path.join(root, "auth.sqlite");
+  const previousDbPath = process.env.DB_PATH;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const previousModule = require.cache[sqlitePath];
+  const seedDb = new Database(dbPath);
+  seedDb.exec(`
+    CREATE TABLE users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      password_salt TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      recovery_code_salt TEXT,
+      recovery_code_hash TEXT,
+      recovery_code_expires_at_ms INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      user_id TEXT
+    );
+    CREATE TRIGGER users_user_id_insert_guard
+    BEFORE INSERT ON users
+    WHEN NEW.user_id IS NULL OR length(NEW.user_id) != 36
+    BEGIN
+      SELECT RAISE(ABORT, 'users.user_id must be a UUID');
+    END;
+  `);
+  seedDb.close();
+
+  process.env.DB_PATH = dbPath;
+  delete process.env.DATABASE_URL;
+  delete require.cache[sqlitePath];
+  const db = require(sqlitePath);
+  try {
+    db.createUser({
+      username: "synthetic-user",
+      password_salt: "salt",
+      password_hash: "hash",
+      recovery_code_salt: null,
+      recovery_code_hash: null,
+      recovery_code_expires_at_ms: null,
+    });
+
+    const storedDb = new Database(dbPath, { readonly: true });
+    try {
+      const row = storedDb.prepare("SELECT user_id FROM users WHERE username = ?").get("synthetic-user");
+      assert.match(row.user_id, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    } finally {
+      storedDb.close();
+    }
+  } finally {
+    db.close();
+    delete require.cache[sqlitePath];
+    if (previousModule) require.cache[sqlitePath] = previousModule;
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("SQLite rate limits are atomic, expire by window, and store no plaintext identity", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hours-rate-limit-sqlite-"));
   const previousDbPath = process.env.DB_PATH;

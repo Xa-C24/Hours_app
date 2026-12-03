@@ -13,14 +13,14 @@ test("Settings V2 exposes one useful panel at a time", () => {
   const end = view.indexOf('class="settings-panel" data-settings-section="profile"', start);
   const workspace = view.slice(start, end);
 
-  ["profile", "work", "goals", "appearance", "notifications", "account"].forEach((key) => {
+  ["profile", "work", "goals", "appearance", "notifications", "account", "subscription"].forEach((key) => {
     assert.match(workspace, new RegExp(`data-settings-section="${key}"`));
   });
   assert.match(workspace, /data-settings-section="work" data-settings-form="work" hidden/);
   assert.match(view, /const setVisibleSection = \(targetKey\) =>/);
   assert.match(view, /section\.hidden = !isActive/);
   assert.match(view, /settings-nav-secondary/);
-  assert.match(view, /style\.css\?v=hours-premium-v4-12-20261020/);
+  assert.match(view, /style\.css\?v=hours-premium-v4-13-20261202/);
   assert.match(view, /settings-store\.js\?v=settings-v2-3/);
   assert.doesNotMatch(workspace, /productNews|contractType|exportFilenamePattern|exportSignature/);
 });
