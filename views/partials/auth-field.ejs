@@ -1,0 +1,46 @@
+<% const describedBy = [field.hint ? `${field.id}-hint` : "", field.error ? `${field.id}-error` : ""].filter(Boolean).join(" "); %>
+<div class="field auth-field <%= field.className || '' %>">
+  <label for="<%= field.id %>"><%= field.label %></label>
+  <% if (field.type === "password") { %>
+  <div class="password-field">
+    <input
+      id="<%= field.id %>"
+      name="<%= field.name %>"
+      type="password"
+      autocomplete="<%= field.autocomplete || 'current-password' %>"
+      <% if (field.required) { %>required<% } %>
+      <% if (field.minlength) { %>minlength="<%= field.minlength %>"<% } %>
+      <% if (field.maxlength) { %>maxlength="<%= field.maxlength %>"<% } %>
+      <% if (field.hint || field.error) { %>aria-describedby="<%= describedBy %>"<% } %>
+      <% if (field.disabled) { %>disabled<% } %>
+      data-password-input
+    />
+    <button type="button" class="password-toggle secondary" data-password-toggle aria-label="Afficher le mot de passe" title="Afficher le mot de passe" <% if (field.disabled) { %>disabled<% } %>>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+      </svg>
+    </button>
+  </div>
+  <% } else { %>
+  <input
+    id="<%= field.id %>"
+    name="<%= field.name %>"
+    type="<%= field.type || 'text' %>"
+    <% if (field.autocomplete) { %>autocomplete="<%= field.autocomplete %>"<% } %>
+    <% if (field.placeholder) { %>placeholder="<%= field.placeholder %>"<% } %>
+    <% if (field.value !== undefined && field.value !== null) { %>value="<%= field.value %>"<% } %>
+    <% if (field.required) { %>required<% } %>
+    <% if (field.minlength) { %>minlength="<%= field.minlength %>"<% } %>
+    <% if (field.maxlength) { %>maxlength="<%= field.maxlength %>"<% } %>
+    <% if (field.inputmode) { %>inputmode="<%= field.inputmode %>"<% } %>
+    <% if (field.pattern) { %>pattern="<%= field.pattern %>"<% } %>
+    <% if (field.autocapitalize) { %>autocapitalize="<%= field.autocapitalize %>"<% } %>
+    <% if (field.spellcheck !== undefined) { %>spellcheck="<%= field.spellcheck %>"<% } %>
+    <% if (field.hint || field.error) { %>aria-describedby="<%= describedBy %>"<% } %>
+    <% if (field.disabled) { %>disabled<% } %>
+  />
+  <% } %>
+  <% if (field.hint) { %><small class="field-hint" id="<%= field.id %>-hint"><%= field.hint %></small><% } %>
+  <% if (field.error) { %><small class="auth-field-error" id="<%= field.id %>-error" role="alert"><%= field.error %></small><% } %>
+</div>

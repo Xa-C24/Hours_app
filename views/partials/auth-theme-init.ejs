@@ -1,0 +1,17 @@
+<script>
+  (() => {
+    const themes = ["light", "dark", "deep-ocean-blue", "light-blue", "orange-sunset", "forest-green", "light-green", "bordeaux-night", "lavender-mist", "obsidian-gold", "robot"];
+    const styles = ["premium", "liquid-luxury", "robot", "retro", "medieval"];
+    try {
+      const savedTheme = localStorage.getItem("hours_theme") || "light";
+      const theme = savedTheme === "futuristic-robot" ? "robot" : savedTheme;
+      const savedStyle = localStorage.getItem("hours_style") || "";
+      const style = styles.includes(savedStyle) ? savedStyle : theme === "robot" ? "robot" : "premium";
+      document.documentElement.setAttribute("data-theme", themes.includes(theme) ? theme : "light");
+      document.documentElement.setAttribute("data-style", style);
+    } catch (error) {
+      document.documentElement.setAttribute("data-theme", "light");
+      document.documentElement.setAttribute("data-style", "premium");
+    }
+  })();
+</script>

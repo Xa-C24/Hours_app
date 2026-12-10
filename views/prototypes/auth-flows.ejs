@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maquettes d’authentification — Hours App</title>
+  <%- include("../partials/auth-theme-init") %>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/liquid-luxury.css" />
+  <link rel="stylesheet" href="/auth-ui.css" />
+</head>
+<body class="auth-premium-page auth-prototype-page">
+  <main class="login-page">
+    <div class="login-shell auth-prototype-shell">
+      <div class="login-topbar"><%- include("../partials/auth-appearance", { idSuffix: "Prototype" }) %></div>
+      <header class="login-card login-card-premium">
+        <p class="login-eyebrow">M03-F1 · MAQUETTES</p>
+        <h1>Parcours du compte</h1>
+        <p class="login-subtitle">Aperçu visuel des écrans prévus pour la vérification et la récupération.</p>
+        <div class="auth-prototype-banner" role="note">Prototype statique — aucune requête, aucun compte modifié, aucun courriel envoyé. Ces maquettes ne sont pas accessibles depuis les parcours de production.</div>
+      </header>
+      <div class="auth-prototype-grid">
+        <section class="login-card login-card-premium auth-prototype-card" aria-labelledby="prototype-verify-title">
+          <h2 id="prototype-verify-title">Vérification de l’adresse e-mail</h2>
+          <p class="auth-prototype-copy">Adresse de démonstration : <strong>membre@example.test</strong></p>
+          <div class="auth-prototype-status" role="status">Aucun message n’a été envoyé. Maquette uniquement.</div>
+          <button type="button" disabled>Renvoyer le lien — prototype inactif</button>
+        </section>
+
+        <section class="login-card login-card-premium auth-prototype-card" aria-labelledby="prototype-resend-title">
+          <h2 id="prototype-resend-title">Renvoi du lien de vérification</h2>
+          <p class="auth-prototype-copy">Le résultat de cette action restera neutre, que l’adresse existe ou non.</p>
+          <%- include("../partials/auth-field", { field: { id: "prototypeResendEmail", name: "prototypeResendEmail", label: "Adresse e-mail", type: "email", autocomplete: "email", placeholder: "membre@example.test", disabled: true } }) %>
+          <button type="button" disabled>Demander un lien — prototype inactif</button>
+        </section>
+
+        <section class="login-card login-card-premium auth-prototype-card" aria-labelledby="prototype-reset-title">
+          <h2 id="prototype-reset-title">Mot de passe oublié</h2>
+          <p class="auth-prototype-copy">La demande de réinitialisation sera présentée sans révéler si un compte est associé.</p>
+          <%- include("../partials/auth-field", { field: { id: "prototypeResetEmail", name: "prototypeResetEmail", label: "Adresse e-mail", type: "email", autocomplete: "email", placeholder: "membre@example.test", disabled: true } }) %>
+          <button type="button" disabled>Continuer — prototype inactif</button>
+        </section>
+
+        <section class="login-card login-card-premium auth-prototype-card" aria-labelledby="prototype-new-password-title">
+          <h2 id="prototype-new-password-title">Nouveau mot de passe</h2>
+          <p class="auth-prototype-copy">Le formulaire sera relié à un lien à usage unique lorsque le backend sera disponible.</p>
+          <%- include("../partials/auth-field", { field: { id: "prototypeNewPassword", name: "prototypeNewPassword", label: "Nouveau mot de passe", type: "password", autocomplete: "new-password", minlength: 10, maxlength: 256, disabled: true } }) %>
+          <%- include("../partials/auth-field", { field: { id: "prototypeConfirmPassword", name: "prototypeConfirmPassword", label: "Confirmer le mot de passe", type: "password", autocomplete: "new-password", minlength: 10, maxlength: 256, disabled: true } }) %>
+          <button type="button" disabled>Enregistrer — prototype inactif</button>
+        </section>
+
+        <section class="login-card login-card-premium auth-prototype-card" aria-labelledby="prototype-email-change-title">
+          <h2 id="prototype-email-change-title">Changement d’adresse e-mail</h2>
+          <p class="auth-prototype-copy">Adresse actuellement confirmée : <strong>actuelle@example.test</strong>. Elle restera active jusqu’à la validation de la nouvelle.</p>
+          <%- include("../partials/auth-field", { field: { id: "prototypeCurrentPassword", name: "prototypeCurrentPassword", label: "Mot de passe actuel", type: "password", autocomplete: "current-password", disabled: true } }) %>
+          <%- include("../partials/auth-field", { field: { id: "prototypeNewEmail", name: "prototypeNewEmail", label: "Nouvelle adresse e-mail", type: "email", autocomplete: "email", placeholder: "nouvelle@example.test", disabled: true } }) %>
+          <button type="button" disabled>Demander la confirmation — prototype inactif</button>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

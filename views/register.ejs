@@ -10,146 +10,47 @@
     <title>Inscription</title>
     <link rel="icon" type="image/png" href="/ApHfavicon.png?v=20260914" />
     <link rel="manifest" href="/manifest.json" />
-    <script>
-      (() => {
-        const themeKey = "hours_theme";
-        const styleKey = "hours_style";
-        const allowedThemes = ["light", "dark", "deep-ocean-blue", "light-blue", "orange-sunset", "forest-green", "light-green", "bordeaux-night", "lavender-mist", "obsidian-gold", "robot"];
-        const allowedStyles = ["premium", "robot", "retro", "medieval", "liquid-luxury"];
-        try {
-          const storedTheme = localStorage.getItem(themeKey) || "light";
-          const theme = storedTheme === "futuristic-robot" ? "robot" : storedTheme;
-          const storedStyle = localStorage.getItem(styleKey) || "";
-          const style = allowedStyles.includes(storedStyle) ? storedStyle : theme === "robot" ? "robot" : "premium";
-          document.documentElement.setAttribute("data-theme", allowedThemes.includes(theme) ? theme : "light");
-          document.documentElement.setAttribute("data-style", style);
-        } catch (error) {
-          document.documentElement.setAttribute("data-theme", "light");
-          document.documentElement.setAttribute("data-style", "premium");
-        }
-      })();
-    </script>
+    <%- include("partials/auth-theme-init") %>
     <link rel="stylesheet" href="/style.css?v=hours-premium-v4-12-20261020" />
     <link rel="stylesheet" href="/liquid-luxury.css?v=liquid-luxury-1" />
+    <link rel="stylesheet" href="/auth-ui.css?v=m03-f1-1" />
   </head>
   <body class="auth-premium-page">
     <main class="login-page">
       <div class="login-shell">
-        <div class="login-topbar">
-          <div class="theme-picker">
-            <label for="themeSelectRegister">Theme</label>
-            <select id="themeSelectRegister" data-theme-selector>
-              <option value="light">Ivoire</option>
-              <option value="dark">Nuit graphite</option>
-              <option value="deep-ocean-blue">Bleu minuit</option>
-              <option value="light-blue">Brume bleue</option>
-              <option value="orange-sunset">Sable cuivre</option>
-              <option value="forest-green">Sauge profonde</option>
-              <option value="light-green">Celadon</option>
-              <option value="bordeaux-night">Bordeaux nuit</option>
-              <option value="lavender-mist">Lavande brume</option>
-              <option value="obsidian-gold">Obsidienne or</option>
-            </select>
-          </div>
-          <div class="theme-picker">
-            <label for="styleSelectRegister">Style</label>
-            <select id="styleSelectRegister" data-style-selector>
-              <option value="premium">Premium</option>
-              <option value="robot">Robot</option>
-              <option value="retro">SEGA'ai r</option>
-            <option value="medieval">Moyen Âge</option><option value="liquid-luxury">Liquid Luxury</option></select>
-          </div>
-        </div>
+        <div class="login-topbar"><%- include("partials/auth-appearance", { idSuffix: "Register" }) %></div>
         <section class="login-card login-card-header-centered login-card-premium">
-          
           <h1>Créer un compte</h1>
-          <p class="login-subtitle">Ouvrez un acces elegant et securise a votre espace de suivi.</p>
+          <p class="login-subtitle">Ouvrez un accès élégant et sécurisé à votre espace de suivi.</p>
+          <%- include("partials/auth-feedback", { message: success, kind: "success", id: "auth-success" }) %>
+          <%- include("partials/auth-feedback", { message: error, kind: "error", id: "auth-error" }) %>
 
-          <% if (success) { %>
-          <p class="alert alert-success"><%= success %></p>
-          <% } %>
-
-          <% if (error) { %>
-          <p class="alert"><%= error %></p>
-          <% } %>
-
-
-	          <% if (recoveryCode) { %>
-	          <div class="alert alert-success recovery-code-box" role="status">
-	            <strong>Votre code de récupération (affiché une seule fois) :</strong>
-	            <div class="recovery-code-value"><%= recoveryCode %></div>
-	            <div>Copiez-le dans un endroit sûr. Il expire dans 30 jours et sera nécessaire si vous oubliez votre mot de passe.</div>
-	          </div>
-	          <p class="auth-switch"><a href="/login?registered=1&amp;username=<%= encodeURIComponent(formData.username || '') %>" data-ripple>Continuer vers la connexion</a></p>
-	          <% } else { %>
-	          <form action="/register" method="post" class="login-form">
-	            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-	            <div class="field">
-              <label for="username">Nom utilisateur</label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                autocomplete="username"
-                required
-                value="<%= formData.username || '' %>"
-              />
-            </div>
-
-            <div class="field">
-              <label for="password">Mot de passe</label>
-              <div class="password-field">
-                <input
-	                  id="password"
-	                  name="password"
-	                  type="password"
-	                  autocomplete="new-password"
-	                  minlength="10"
-	                  maxlength="256"
-	                  required
-	                  data-password-input
-                />
-                <button type="button" class="password-toggle secondary" data-password-toggle aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                    <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
-                  </svg>
-                </button>
-              </div>
-	            <small class="field-hint">Au moins 10 caractères et 256 octets maximum en UTF-8.</small>
-            </div>
-            <button type="submit" data-ripple>Créer mon compte</button>
+          <% if (recoveryCode) { %>
+          <div class="auth-feedback auth-feedback--success recovery-code-box" role="status" aria-atomic="true">
+            <strong>Votre code de récupération (affiché une seule fois) :</strong>
+            <div class="recovery-code-value"><%= recoveryCode %></div>
+            <div>Copiez-le dans un endroit sûr. Il expire dans 30 jours et sera nécessaire si vous oubliez votre mot de passe.</div>
+          </div>
+          <%- include("partials/auth-navigation", { links: [{ text: "Compte créé.", label: "Continuer vers la connexion", href: `/login?registered=1&username=${encodeURIComponent(formData.username || "")}` }] }) %>
+          <% } else { %>
+          <form action="/register" method="post" class="login-form" data-auth-form <% if (error) { %>aria-describedby="auth-error"<% } %>>
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <%- include("partials/auth-field", { field: { id: "username", name: "username", label: "Nom utilisateur", type: "text", autocomplete: "username", required: true, value: formData.username || "" } }) %>
+            <%- include("partials/auth-field", { field: { id: "password", name: "password", label: "Mot de passe", type: "password", autocomplete: "new-password", required: true, minlength: 10, maxlength: 256, hint: "Au moins 10 caractères et 256 octets maximum en UTF-8." } }) %>
+            <%- include("partials/auth-submit", { label: "Créer mon compte", loadingLabel: "Création du compte…" }) %>
           </form>
-
-          <p class="auth-switch">
-            Vous avez déja un compte ? <a href="/login" data-ripple>Se connecter</a>
-          </p>
-          <p class="auth-switch auth-switch-compact auth-switch-centered">
-            <a href="mailto:xperienceweb@protonmail.com" data-ripple>Contacter le support technique</a>
-          </p>
-	          <% } %>
+          <%- include("partials/auth-navigation", { links: [
+            { text: "Vous avez déjà un compte ?", label: "Se connecter", href: "/login" },
+            { text: "Besoin d’aide ?", label: "Contacter le support technique", href: "mailto:xperienceweb@protonmail.com" },
+          ] }) %>
+          <% } %>
         </section>
       </div>
     </main>
     <script src="/theme.js"></script>
+    <script src="/login-appearance.js" defer></script>
+    <script src="/auth-ui.js" defer></script>
     <script>
-      (() => {
-        const passwordFields = [...document.querySelectorAll(".password-field")];
-        passwordFields.forEach((field) => {
-          const input = field.querySelector("[data-password-input]");
-          const toggle = field.querySelector("[data-password-toggle]");
-          if (!input || !toggle) {
-            return;
-          }
-          toggle.addEventListener("click", () => {
-            const showPassword = input.type === "password";
-            input.type = showPassword ? "text" : "password";
-            toggle.setAttribute("aria-label", showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe");
-            toggle.title = showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe";
-          });
-        });
-      })();
-
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
           navigator.serviceWorker.register("/sw.js").catch(() => {});

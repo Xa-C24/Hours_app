@@ -11,11 +11,22 @@ test("Liquid Luxury is offered with the four existing styles across app and auth
   const views = ["views/index.ejs", "views/login.ejs", "views/register.ejs", "views/forgot-password.ejs"];
   const options = ["premium", "robot", "retro", "medieval", "liquid-luxury"];
 
-  for (const viewPath of views) {
+  for (const viewPath of ["views/index.ejs"]) {
     const view = read(viewPath);
     assert.match(view, /Liquid Luxury/);
     for (const style of options) assert.match(view, new RegExp(`value="${style}"`), `${viewPath} includes ${style}`);
     assert.match(view, /allowedStyles = \["premium", "robot", "retro", "medieval", "liquid-luxury"\]/);
+  }
+
+  const authAppearance = read("views/partials/auth-appearance.ejs");
+  const authThemeInit = read("views/partials/auth-theme-init.ejs");
+  assert.match(authAppearance, /Liquid Luxury/);
+  assert.match(authAppearance, /const authStyles = \[\["premium", "Premium"\], \["liquid-luxury", "Liquid Luxury"\], \["robot", "Robot"\], \["retro", "Rétro"\], \["medieval", "Médiéval"\]\]/);
+  assert.match(authThemeInit, /const styles = \["premium", "liquid-luxury", "robot", "retro", "medieval"\]/);
+  for (const viewPath of views.slice(1)) {
+    const view = read(viewPath);
+    assert.match(view, /partials\/auth-appearance/);
+    assert.match(view, /partials\/auth-theme-init/);
   }
 });
 
@@ -73,7 +84,7 @@ test("Liquid Luxury targets the real cockpit and timer elements while preserving
 
 test("Liquid Luxury stylesheet is linked and included in the new service worker cache", () => {
   const sw = read("public/sw.js");
-  assert.match(sw, /hours-static-v35/);
+  assert.match(sw, /hours-static-v36/);
   assert.match(sw, /"\/liquid-luxury\.css"/);
   for (const viewPath of ["views/index.ejs", "views/login.ejs", "views/register.ejs", "views/forgot-password.ejs"]) {
     assert.match(read(viewPath), /\/liquid-luxury\.css\?v=liquid-luxury-1/);
