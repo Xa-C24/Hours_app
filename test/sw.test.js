@@ -11,7 +11,7 @@ const {
 const APP_ORIGIN = "https://hours.example";
 
 test("service worker precache list contains only explicit static assets", () => {
-  assert.equal(STATIC_CACHE_NAME, "hours-static-v36");
+  assert.equal(STATIC_CACHE_NAME, "hours-static-v37");
   assert.deepEqual(STATIC_ASSETS, [
     "/manifest.json",
     "/style.css",
@@ -20,6 +20,8 @@ test("service worker precache list contains only explicit static assets", () => 
     "/daily-tools.js",
     "/account-backup.js",
     "/login-appearance.js",
+    "/auth-ui.css",
+    "/auth-ui.js",
     "/auth-recovery-code.js",
     "/premium-subscription-ui.js",
     "/toast-center.js",
@@ -79,8 +81,6 @@ test("service worker allows only explicit public static assets", () => {
     { url: "https://hours.example/notification-center.js", destination: "script" },
     { url: "https://hours.example/settings-store.js", destination: "script" },
     { url: "https://hours.example/onboarding.js", destination: "script" },
-    { url: "https://hours.example/auth-recovery-code.js", destination: "script" },
-    { url: "https://hours.example/premium-subscription-ui.js", destination: "script" },
     { url: "https://hours.example/workspace-tabs.js", destination: "script" },
     { url: "https://hours.example/vendor/emoji-picker-element/index.js", destination: "script" },
     { url: "https://hours.example/manifest.json", destination: "manifest" },

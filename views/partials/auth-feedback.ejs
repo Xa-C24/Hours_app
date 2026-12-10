@@ -1,0 +1,3 @@
+<% if (message) { %>
+<p class="auth-feedback auth-feedback--<%= kind === 'success' ? 'success' : 'error' %>" <% if (id) { %>id="<%= id %>"<% } %> role="<%= kind === 'success' ? 'status' : 'alert' %>" aria-atomic="true"><%= message %></p>
+<% } %>

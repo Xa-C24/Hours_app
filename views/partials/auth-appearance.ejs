@@ -1,0 +1,22 @@
+<% const authThemes = [
+  ["light", "Ivoire"], ["dark", "Nuit graphite"], ["deep-ocean-blue", "Bleu minuit"],
+  ["light-blue", "Brume bleue"], ["orange-sunset", "Sable cuivre"], ["forest-green", "Sauge profonde"],
+  ["light-green", "Céladon"], ["bordeaux-night", "Bordeaux nuit"], ["lavender-mist", "Lavande brume"],
+  ["obsidian-gold", "Obsidienne or"], ["robot", "Robot"],
+];
+const authStyles = [["premium", "Premium"], ["liquid-luxury", "Liquid Luxury"], ["robot", "Robot"], ["retro", "Rétro"], ["medieval", "Médiéval"]];
+const authSuffix = idSuffix || "Auth"; %>
+<div class="auth-appearance" role="group" aria-label="Préférences d’apparence">
+  <div class="theme-picker">
+    <label for="themeSelect<%= authSuffix %>">Palette</label>
+    <select id="themeSelect<%= authSuffix %>" data-theme-selector>
+      <% authThemes.forEach(([value, label]) => { %><option value="<%= value %>"><%= label %></option><% }); %>
+    </select>
+  </div>
+  <div class="theme-picker">
+    <label for="styleSelect<%= authSuffix %>">Style</label>
+    <select id="styleSelect<%= authSuffix %>" data-style-selector>
+      <% authStyles.forEach(([value, label]) => { %><option value="<%= value %>"><%= label %></option><% }); %>
+    </select>
+  </div>
+</div>
