@@ -38,6 +38,26 @@ const {
 } = require("./services/server-reliability");
 
 const app = express();
+app.locals.premiumOffer = require('./services/premium-offer');
+// Sandbox only: no production restriction before billing provides entitlements.
+const localFreePlan = process.env.HOURS_LOCAL_FREEMIUM === '1' && process.env.NODE_ENV !== 'production';
+app.locals.premiumFeaturesAvailable = !localFreePlan;
+const freeThemes = ["deep-ocean-blue", "forest-green", "lavender-mist"];
+app.locals.freeThemes = localFreePlan ? freeThemes : null;
+
+function restrictAppearance(settings) {
+  if (!localFreePlan) return settings;
+  return {
+    ...settings,
+    theme: freeThemes.includes(settings.theme) ? settings.theme : freeThemes[0],
+    accentColor: DEFAULT_SETTINGS.accentColor,
+  };
+}
+function premiumRequired(res) {
+  return res.status(403).set('Cache-Control', 'no-store').type('html').send(
+    '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Hours App Premium</title>' +
+    '<p>Cette fonctionnalité est réservée à Premium. La saisie, le chrono et l’historique restent gratuits.</p><a href="/">Retour à mes heures</a></html>');
+}
 const PORT = Number.parseInt(process.env.PORT || "3000", 10);
 const DAILY_TARGET_MINUTES = 7 * 60;
 const SESSION_COOKIE_NAME = "hours_session";
@@ -616,7 +636,7 @@ async function getUserSettings(username) {
   // Keep API consumers and lightweight test adapters compatible while older
   // database adapters are being upgraded.
   const storedSettings = typeof db.getSettings === "function" ? await db.getSettings(username) : {};
-  return normalizeSettings(mergeSettings(DEFAULT_SETTINGS, storedSettings));
+  return restrictAppearance(normalizeSettings(mergeSettings(DEFAULT_SETTINGS, storedSettings)));
 }
 
 async function saveUserSettings(username, input) {
@@ -629,13 +649,17 @@ async function saveUserSettings(username, input) {
       : {}),
   };
   const nextSettings = normalizeSettingsPatch(nextInput);
+  if (localFreePlan) {
+    if (!freeThemes.includes(nextSettings.theme)) delete nextSettings.theme;
+    delete nextSettings.accentColor;
+  }
   await db.upsertSettings(username, nextSettings);
   return getUserSettings(username);
 }
 
 async function resetUserSettings(username) {
   await db.resetSettings(username);
-  return normalizeSettings(DEFAULT_SETTINGS);
+  return restrictAppearance(normalizeSettings(DEFAULT_SETTINGS));
 }
 
 function getOvertimeMinutes(workedMinutes) {
@@ -872,7 +896,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
   const normalizedMonth = normalizeMonth(month);
   const { startDate, endDate, inclusiveEndDate } = getMonthBounds(normalizedMonth);
   const calendarGridBounds = getCalendarGridBounds(startDate, inclusiveEndDate);
-  const salaryAmountCents = await db.getPayPeriodSalary(username, clientId, normalizedMonth);
+  const salaryAmountCents = localFreePlan ? null : await db.getPayPeriodSalary(username, clientId, normalizedMonth);
   const yearToDateBounds = getYearToDateBounds(endDate);
   let runningBalanceMinutes = 0;
   let runningBalanceWeekStart = "";
@@ -1058,7 +1082,7 @@ function serializeMonthDataForApi(month, clientId, monthData) {
     workedDayCount: monthData.workedDayCount,
     totalHHMM: monthData.totalHHMM,
     totalOvertimeMinutes: monthData.totalOvertimeMinutes,
-    weeklyOvertimeByStart: monthData.weeklyOvertimeByStart,
+    weeklyOvertimeByStart: localFreePlan ? {} : monthData.weeklyOvertimeByStart,
     totalOvertimeHHMM: monthData.totalOvertimeHHMM,
     totalRecoveredHHMM: monthData.totalRecoveredHHMM,
     dayTypeCounts: monthData.dayTypeCounts,
@@ -2182,6 +2206,7 @@ app.post("/clients/:clientId/delete", async (req, res) => {
 });
 
 app.get("/export.xlsx", async (req, res) => {
+  if (localFreePlan) return premiumRequired(res);
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
@@ -2219,6 +2244,7 @@ app.get("/export.xlsx", async (req, res) => {
 });
 
 app.get("/export.pdf", async (req, res) => {
+  if (localFreePlan) return premiumRequired(res);
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
@@ -2254,6 +2280,7 @@ app.get("/export.pdf", async (req, res) => {
 });
 
 app.get("/export.csv", async (req, res) => {
+  if (localFreePlan) return premiumRequired(res);
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
@@ -2281,6 +2308,7 @@ app.get("/export.csv", async (req, res) => {
 });
 
 app.post("/pay-period-salary", async (req, res) => {
+  if (localFreePlan) return premiumRequired(res);
   const month = normalizeMonth(req.body.selectedMonth);
   const clientId = normalizeClientId(req.body.clientId);
   const salaryAmountInput = typeof req.body.salaryAmount === "string" ? req.body.salaryAmount.trim() : "";

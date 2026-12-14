@@ -1,0 +1,33 @@
+<% if (typeof freeThemes !== "undefined" && freeThemes) { %>
+<script>
+  (() => {
+    const themes = <%- JSON.stringify(freeThemes) %>;
+    window.hoursFreeThemes = themes;
+    const root = document.documentElement;
+    if (!themes.includes(root.dataset.theme)) root.dataset.theme = themes[0];
+    root.dataset.style = "premium";
+    window.hoursLimitAppearance = () => {
+      function limitOptions(selector, allowed) {
+        document.querySelectorAll(selector).forEach((select) => {
+          for (const option of select.options) {
+            if (allowed.includes(option.value)) continue;
+            option.disabled = true;
+            option.textContent += " 🔒 Premium";
+          }
+          if (!allowed.includes(select.value)) select.value = allowed[0];
+        });
+      }
+      limitOptions("select[data-theme-selector]", themes);
+      limitOptions("select[data-style-selector]", ["premium"]);
+      limitOptions('select[data-setting-key="accentColor"], select[data-onboarding-field="accentColor"]', ["amber"]);
+      document.querySelectorAll('input[name="accentV2"]').forEach((input) => {
+        input.disabled = true;
+        input.nextElementSibling.textContent += " 🔒 Premium";
+      });
+    };
+    <% if (typeof inWorkspace === "undefined") { %>
+    document.addEventListener("DOMContentLoaded", window.hoursLimitAppearance);
+    <% } %>
+  })();
+</script>
+<% } %>

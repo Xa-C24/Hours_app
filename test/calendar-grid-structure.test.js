@@ -44,6 +44,7 @@ test("one visible week renders Monday through Sunday then one weekly summary", (
     "2026-08-28", "2026-08-29", "2026-08-30",
   ];
   const html = ejs.render(getCalendarDesktopTemplate(), {
+    _premium: true,
     _calendarWeeks: [weekDates.map(makeDay)],
     _calendarWeekSummaries: [{ weekNumber: 35, totalWorkedHHMM: "35:00", totalOvertimeHHMM: "00:00", totalOvertimeMinutes: 0 }],
     _buildCalendarTooltipText: () => "",
@@ -71,6 +72,7 @@ test("each rendered weekly summary card exposes the modal hooks", () => {
     "2026-09-04", "2026-09-05", "2026-09-06",
   ];
   const html = ejs.render(getCalendarDesktopTemplate(), {
+    _premium: true,
     _calendarWeeks: [firstWeek.map(makeDay), secondWeek.map(makeDay)],
     _calendarWeekSummaries: [
       { weekNumber: 35, totalWorkedHHMM: "35:00", totalOvertimeHHMM: "00:00", totalOvertimeMinutes: 0 },

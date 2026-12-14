@@ -75,6 +75,7 @@
   }
 
   function normalizeTheme(theme) {
+    if (window.hoursFreeThemes && !window.hoursFreeThemes.includes(theme)) return window.hoursFreeThemes[0];
     if (theme === "futuristic-robot") {
       return "robot";
     }
@@ -82,6 +83,7 @@
   }
 
   function normalizeStyle(style, fallbackTheme = "light") {
+    if (window.hoursFreeThemes) return "premium";
     if (STYLES.includes(style)) {
       return style;
     }

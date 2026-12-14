@@ -36,6 +36,7 @@
       const options = Array.from(select.options, (option) => {
         const item = document.createElement("button");
         item.type = "button";
+        item.disabled = option.disabled;
         item.className = "app-custom-select-option";
         item.dataset.value = option.value;
         item.textContent = option.textContent;
@@ -49,7 +50,7 @@
         });
         menu.append(item);
         return item;
-      });
+      }).filter((item) => !item.disabled);
       const sync = () => {
         caption.textContent = select.selectedOptions[0]?.textContent || "Choisir";
         trigger.setAttribute("aria-label", `${label?.textContent || "Apparence"} : ${caption.textContent}`);

@@ -361,6 +361,7 @@
   }
 
   function applyAccentColor(accentKey) {
+    if (window.hoursFreeThemes) accentKey = "amber";
     const accent = ACCENT_PALETTE[accentKey] || ACCENT_PALETTE.amber;
     root.style.setProperty("--primary", accent.primary);
     root.style.setProperty("--primary-hover", accent.hover);
@@ -402,6 +403,7 @@
   }
 
   function applyTheme(theme) {
+    if (window.hoursFreeThemes && !window.hoursFreeThemes.includes(theme)) theme = window.hoursFreeThemes[0];
     root.setAttribute("data-theme", theme);
     document.querySelectorAll("[data-theme-selector]").forEach((selector) => {
       selector.value = theme;
@@ -613,6 +615,7 @@
       Array.from(select.options).forEach((option) => {
         const optionButton = document.createElement("button");
         optionButton.type = "button";
+        optionButton.disabled = option.disabled;
         optionButton.className = "app-custom-select-option";
         optionButton.setAttribute("data-custom-select-option", "");
         optionButton.setAttribute("data-value", option.value);
@@ -913,6 +916,11 @@
     let weekTargetMinutes = 0;
     let weekSummaryIndex = 0;
     const appendWeekSummary = (weekEndDate) => {
+      if (bootstrap.premiumFeaturesAvailable === false) {
+        weekWorkedMinutes = 0;
+        weekTargetMinutes = 0;
+        return '<aside class="calendar-day-filler" aria-hidden="true"></aside>';
+      }
       const weekStartIso = formatIsoDate(addDays(weekEndDate, -6));
       const weekEndIso = formatIsoDate(weekEndDate);
       const weekNumber = getIsoWeekNumber(weekEndDate);

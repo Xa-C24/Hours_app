@@ -39,19 +39,19 @@
 <section class="premium-offer-card auth-premium-offer" aria-labelledby="loginPremiumOfferTitle">
           <div class="premium-offer-card-head">
             <div><span class="section-eyebrow">Pour aller plus loin</span><h2 id="loginPremiumOfferTitle">Hours App Premium</h2></div>
-            <p class="premium-offer-price"><strong>5 €</strong><span>/ mois</span></p>
+            <p class="premium-offer-price"><strong><%= premiumOffer.monthlyPrice %></strong><span>/ mois</span></p>
           </div>
-          <p class="premium-offer-summary"><strong>Premier mois offert.</strong> Accédez à toutes les fonctionnalités de l’application.</p>
+          <p class="premium-offer-summary"><strong><%= premiumOffer.freeLabel %>.</strong> Saisie des heures, chrono, historique et trois couleurs inclus.</p>
           <ul class="premium-offer-highlights">
             <li>Salaire et taux horaire</li>
             <li>Analyses détaillées des heures supplémentaires</li>
-            <li>Tous les thèmes et styles</li>
+            <li>Exports CSV, PDF et Excel</li>
           </ul>
           <div class="premium-offer-actions">
-            <a class="premium-offer-primary" href="/register" data-ripple>Commencer mon essai gratuit</a>
+            <a class="premium-offer-primary" href="/register" data-ripple>Créer mon compte gratuit</a>
             <button type="button" class="premium-offer-secondary" data-premium-offer-open data-ripple>S’abonner</button>
           </div>
-          <p class="premium-offer-footnote">L’essai et le paiement ne sont pas encore activés.</p>
+          <p class="premium-offer-footnote">Le paiement Premium n'est pas encore activé.</p>
         </section>
       </div>
     </main>

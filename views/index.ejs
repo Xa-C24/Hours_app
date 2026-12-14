@@ -539,6 +539,7 @@
         }
       }
     </style>
+    <%- include("partials/free-appearance", { inWorkspace: true }) %>
   </head>
   <body class="home-premium-page">
     <% const _csrfToken = typeof csrfToken === "string" ? csrfToken : ""; %>
@@ -548,7 +549,8 @@
     <% const _clientError = typeof clientError === "string" ? clientError : ""; %>
     <% const _errorMessage = typeof error === "string" ? error : ""; %>
     <% const _showReplaceConfirmation = typeof showReplaceConfirmation !== "undefined" ? Boolean(showReplaceConfirmation) : false; %>
-    <% const _showSalaryEditor = typeof showSalaryEditor !== "undefined" ? Boolean(showSalaryEditor) : false; %>
+    <% const _premium = typeof premiumFeaturesAvailable === "undefined" || premiumFeaturesAvailable; %>
+<% const _showSalaryEditor = typeof showSalaryEditor !== "undefined" ? Boolean(showSalaryEditor) : false; %>
     <% const _showClientModal = typeof showClientModal !== "undefined" ? Boolean(showClientModal) : false; %>
     <% const _showClientInfoModal = typeof showClientInfoModal !== "undefined" ? Boolean(showClientInfoModal) : false; %>
     <% const _workedDayCount = typeof workedDayCount === "number" ? workedDayCount : 0; %>
@@ -1446,12 +1448,14 @@
 		              <strong data-settings-cockpit="weekTotal"><%= _weekTotalHHMM %></strong>
 		              <small class="cockpit-stat-detail"><%= _weekWorkedDays %> jour<%= _weekWorkedDays > 1 ? "s" : "" %> renseigné<%= _weekWorkedDays > 1 ? "s" : "" %></small>
 		            </div>
-		            <div class="cockpit-stat-pill cockpit-stat-pill-overtime">
+		            <% if (_premium) { %>
+<div class="cockpit-stat-pill cockpit-stat-pill-overtime">
 		              <span>Heures supplémentaires</span>
 		              <strong data-settings-cockpit="weekOvertime"><%= _weekOvertimeHHMM %></strong>
 		              <small class="cockpit-stat-detail">Cumulées cette semaine</small>
 		            </div>
-		            <div class="cockpit-stat-pill cockpit-stat-pill-month-overtime">
+		            <% } %>
+<div class="cockpit-stat-pill cockpit-stat-pill-month-overtime">
 		              <span>Heures sup. du mois</span>
 		              <strong data-settings-cockpit="monthOvertime"><%= _monthOvertimeHHMM %></strong>
 		              <small class="cockpit-stat-detail">Cumulées sur le mois</small>
@@ -1889,7 +1893,7 @@
           typeof buildCalendarWeekSummaries === "function"
             ? buildCalendarWeekSummaries(_calendarWeeks, _calendarTodayDate)
             : [];
-	        _calendarWeekModalData = _calendarWeeks.map((weekDays, weekIndex) => {
+	        if (_premium) _calendarWeekModalData = _calendarWeeks.map((weekDays, weekIndex) => {
           const summary = _calendarWeekSummaries[weekIndex] || {};
           return {
             weekNumber: summary.weekNumber || 0,
@@ -1936,7 +1940,9 @@
 	                  <details class="export-menu">
 	                    <summary class="button-link export-menu-trigger" data-ripple>Exporter <span aria-hidden="true">▾</span></summary>
 	                    <div class="export-menu-panel">
-	                      <a href="/export.pdf?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-toast-info="Export PDF pret" data-ripple>
+	                      <% if (_premium) { %>
+<a href="/export.csv?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-ripple><strong>Exporter en CSV</strong><span>Récupérer les données du client.</span></a>
+<a href="/export.pdf?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-toast-info="Export PDF pret" data-ripple>
 	                        <strong>Document PDF</strong>
 	                        <span>Rapport mis en page pour lecture, partage ou archivage.</span>
 	                      </a>
@@ -1944,6 +1950,10 @@
 	                        <strong>Classeur Excel</strong>
 	                        <span>Données détaillées, filtrables et prêtes à être exploitées.</span>
 	                      </a>
+<% } else { %>
+<button type="button" class="button-link button-neutral" data-premium-offer-open>🔒 CSV, PDF et Excel · Premium</button>
+<% } %>
+
 	                    </div>
 	                  </details>
                 </div>
@@ -2028,7 +2038,8 @@
                   <span class="calendar-summary-chip-label stat-label">Heures sup</span>
                   <strong class="stat-value"><%= totalOvertimeHHMM %></strong>
                 </div>
-                <div class="calendar-summary-chip stat-card salary-summary-chip">
+                <% if (_premium) { %>
+<div class="calendar-summary-chip stat-card salary-summary-chip">
                   <details class="salary-editor" <%= _showSalaryEditor ? "open" : "" %>>
                     <summary class="salary-editor-summary">
                       <span class="calendar-summary-chip-label stat-label">Salaire net</span>
@@ -2054,6 +2065,9 @@
                   <strong class="stat-value"><%= salaryAmountDisplay %></strong>
                   <span class="salary-value-sub">Taux horaire : <%= hourlyRateDisplay || "Non disponible" %></span>
                 </div>
+<% } else { %>
+<div class="calendar-summary-chip stat-card salary-summary-chip"><button type="button" class="button-link button-neutral" data-premium-offer-open>Salaire et analyses · Premium</button></div>
+<% } %>
               </div>
             </div>
 
@@ -2154,7 +2168,8 @@
                   <% } %>
                   <% }); %>
                   <% const calendarWeekSummary = _calendarWeekSummaries[weekIndex]; %>
-                  <aside
+                  <% if (_premium) { %>
+<aside
                     class="calendar-week-total-card<%= calendarWeekSummary && calendarWeekSummary.isEmptyFutureWeek ? ' is-empty-future' : '' %>"
                     role="button"
                     tabindex="0"
@@ -2172,6 +2187,9 @@
                     <strong class="calendar-week-total-overtime<%= calendarWeekSummary && calendarWeekSummary.totalOvertimeMinutes === 0 ? ' is-zero' : '' %>"><%= calendarWeekSummary ? calendarWeekSummary.totalOvertimeHHMM : "00:00" %> sup.</strong>
                     <% } %>
                   </aside>
+                  <% } else { %>
+                    <aside class="calendar-day-filler" aria-hidden="true"></aside>
+                  <% } %>
                   <% }); %>
                 </div>
               </div>
@@ -2234,7 +2252,9 @@
 		                  <details class="export-menu">
 		                    <summary class="button-link export-menu-trigger" data-ripple>Exporter <span aria-hidden="true">▾</span></summary>
 		                    <div class="export-menu-panel">
-		                      <a href="/export.pdf?mode=history&clientId=<%= encodeURIComponent(client.id) %>" data-toast-info="Export PDF pret" data-ripple>
+		                      <% if (_premium) { %>
+<a href="/export.csv?mode=history&clientId=<%= encodeURIComponent(client.id) %>" data-ripple><strong>Exporter en CSV</strong><span>Récupérer les données du client.</span></a>
+<a href="/export.pdf?mode=history&clientId=<%= encodeURIComponent(client.id) %>" data-toast-info="Export PDF pret" data-ripple>
 		                        <strong>Document PDF</strong>
 		                        <span>Rapport mis en page pour lecture, partage ou archivage.</span>
 		                      </a>
@@ -2242,6 +2262,10 @@
 		                        <strong>Classeur Excel</strong>
 		                        <span>Données détaillées, filtrables et prêtes à être exploitées.</span>
 		                      </a>
+<% } else { %>
+<button type="button" class="button-link button-neutral" data-premium-offer-open>🔒 CSV, PDF et Excel · Premium</button>
+<% } %>
+
 		                    </div>
 		                  </details>
 		                  <form action="/clients/<%= client.id %>/restore" method="post" data-toast-success="Client restaure">
@@ -2903,7 +2927,8 @@
 		      settings: _userSettings,
 		      settingsDefaults: settingsDefaults || {},
 	      totalOvertimeMinutes,
-	      weeklyOvertimeByStart,
+	      weeklyOvertimeByStart: _premium ? weeklyOvertimeByStart : {},
+	      premiumFeaturesAvailable: _premium,
 		      selectedMonth,
 		      payPeriodLabel,
 		      payPeriodStartDate: _payPeriodStartDate,
@@ -2936,7 +2961,7 @@
 			        payPeriodStartDate: _payPeriodStartDate,
 			        payPeriodEndDate: _payPeriodEndDate,
 	          totalOvertimeMinutes,
-	          weeklyOvertimeByStart,
+	          weeklyOvertimeByStart: _premium ? weeklyOvertimeByStart : {},
 			        entries: entries.map((entry) => ({
 			          work_date: entry.work_date,
 			          work_date_display: entry.work_date_display,
@@ -2956,7 +2981,8 @@
 			      },
 			    }).replace(/</g, "\\u003c") %></script>
 		      <%- include("partials/premium-offer-dialog") %>
-		      <script src="/theme.js"></script>
+		      <script>window.hoursLimitAppearance?.();</script>
+    <script src="/theme.js"></script>
 		      <script src="/premium-subscription-ui.js?v=premium-subscription-v1" defer></script>
 <script src="/daily-tools.js"></script>
 <script src="/account-backup.js"></script>

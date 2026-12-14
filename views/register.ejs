@@ -40,9 +40,9 @@
           <%- include("partials/auth-navigation", { links: [{ text: "Compte créé.", label: "Continuer vers la connexion", href: `/login?registered=1&username=${encodeURIComponent(formData.username || "")}` }] }) %>
           <% } else { %>
 <section class="premium-register-note" aria-labelledby="registerPremiumOfferTitle">
-	            <div class="premium-offer-card-head"><div><span class="section-eyebrow">L’offre</span><h2 id="registerPremiumOfferTitle">Hours App Premium</h2></div><p class="premium-offer-price"><strong>5 €</strong><span>/ mois</span></p></div>
-	            <p><strong>Premier mois offert</strong>, avec accès à toutes les fonctionnalités.</p>
-	            <p class="premium-offer-footnote">L’essai et le paiement seront activés ultérieurement. Aucune carte bancaire n’est demandée pour créer un compte.</p>
+	            <div class="premium-offer-card-head"><div><span class="section-eyebrow">L’offre</span><h2 id="registerPremiumOfferTitle">Hours App Premium</h2></div><p class="premium-offer-price"><strong><%= premiumOffer.monthlyPrice %></strong><span>/ mois</span></p></div>
+	            <p><strong><%= premiumOffer.freeLabel %></strong> : saisie, chrono, historique et trois couleurs inclus.</p>
+	            <p class="premium-offer-footnote">Le paiement Premium n'est pas encore activé. Aucune carte bancaire n’est demandée pour créer un compte.</p>
 	            <button type="button" class="premium-offer-secondary" data-premium-offer-open data-ripple>Découvrir l’offre</button>
 	          </section>
           <form action="/register" method="post" class="login-form" data-auth-form <% if (error) { %>aria-describedby="auth-error"<% } %>>

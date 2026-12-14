@@ -59,7 +59,7 @@ test("export.xlsx handler serves an actual Excel workbook", () => {
   assert.match(exportXlsxRoute[0], /workbook\.xlsx\.writeBuffer\(\)/);
 });
 
-test("export choices show only PDF and Excel while the CSV route remains available", () => {
+test("exports keep CSV visible alongside the Premium PDF and Excel choices", () => {
   assert.equal((viewSource.match(/class="export-menu"/g) || []).length, 2);
   assert.equal((viewSource.match(/>Exporter <span aria-hidden="true">/g) || []).length, 2);
   assert.match(viewSource, /Document PDF[\s\S]*?Rapport mis en page pour lecture, partage ou archivage\./);
@@ -68,7 +68,8 @@ test("export choices show only PDF and Excel while the CSV route remains availab
   assert.match(viewSource, /href="\/export\.xlsx\?month=/);
   assert.match(viewSource, /href="\/export\.pdf\?mode=history/);
   assert.match(viewSource, /href="\/export\.xlsx\?mode=history/);
-  assert.doesNotMatch(viewSource, /CSV brut|Donn(?:ées|Ã©es) CSV|href="\/export\.csv/);
+  assert.match(viewSource, /href="\/export\.csv\?month=/);
+  assert.match(viewSource, /href="\/export\.csv\?mode=history/);
   assert.match(styleSource, /\.export-menu-panel a:hover,[\s\S]*?transform: translateX\(2px\);/);
   assert.match(styleSource, /\.export-menu-panel a:active\s*\{[\s\S]*?transform: scale\(0\.98\);/);
 });
