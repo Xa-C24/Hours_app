@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS work_timers (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
+  role INTEGER NOT NULL DEFAULT 1 CHECK (role IN (1, 2)),
   password_salt TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   recovery_code_salt TEXT,
@@ -439,6 +440,13 @@ function initializeUserDatabase(database) {
 }
 
 ensureUsersRecoveryColumns(authDb);
+// Serialize the check and DDL for concurrent app starts on an older database.
+authDb.transaction(() => {
+  if (!getTableColumns(authDb, "users").some(({ name }) => name === "role")) {
+    authDb.exec("ALTER TABLE users ADD COLUMN role INTEGER NOT NULL DEFAULT 1 CHECK (role IN (1, 2))");
+  }
+}).immediate();
+const getUserRoleStmt = authDb.prepare("SELECT role FROM users WHERE username = ?");
 
 const usersHasUserIdColumn = authDb.pragma("table_info(users)")
   .some((column) => column.name === "user_id");
@@ -1219,6 +1227,31 @@ function restoreAccountSnapshot(username, data, expectedDigest, preserve) {
   }).immediate();
 }
 
+function createStripeTestStore() {
+  authDb.exec(`
+    CREATE TABLE IF NOT EXISTS stripe_test_accounts (
+      username TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
+      token TEXT NOT NULL UNIQUE,
+      customer TEXT UNIQUE
+    )
+  `);
+  const select = authDb.prepare("SELECT token, customer FROM stripe_test_accounts WHERE username = ?");
+  const insert = authDb.prepare("INSERT INTO stripe_test_accounts (username, token) VALUES (?, ?) ON CONFLICT(username) DO NOTHING");
+  const bind = authDb.prepare("UPDATE stripe_test_accounts SET customer = ? WHERE username = ? AND token = ? AND customer IS NULL");
+  return {
+    get: (username) => select.get(username),
+    ensure: authDb.transaction((username) => {
+      insert.run(username, crypto.randomUUID());
+      return select.get(username);
+    }).immediate,
+    bind: authDb.transaction((username, token, customer) => {
+      bind.run(customer, username, token);
+      const current = select.get(username);
+      return current?.token === token ? current.customer : null;
+    }).immediate,
+  };
+}
+
 module.exports = {
   getAccountSnapshot,
   restoreAccountSnapshot,
@@ -1249,8 +1282,10 @@ module.exports = {
   getSettings,
   upsertSettings,
   resetSettings,
+  createStripeTestStore,
   getUserByUsername,
   createUser,
+  getUserRole: (username) => getUserRoleStmt.get(username)?.role,
   deleteUserAfterFailedProvisioning,
   updateUserPassword,
   updateUserPasswordAndRecoveryCode,

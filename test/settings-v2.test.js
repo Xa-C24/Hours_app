@@ -32,7 +32,9 @@ test("Settings V2 keeps local forms and immediate préférences on the existing 
   assert.match(store, /data-settings-save-section/);
   assert.match(store, /saveSectionButton\.closest\(`\[data-settings-section="\$\{sectionKey\}"\]`\)/);
   assert.doesNotMatch(store, /document\.querySelector\(`\.settings-v2-panel\[data-settings-section="\$\{sectionKey\}"\]/);
-  assert.match(store, /await savePatch\(patch\)/);
+  assert.match(store, /await saveWithSectionFeedback\(patch,section\)/);
+  assert.match(store, /await savePatch\(patch,\{silentSuccess:!!section\}\)/);
+  assert.match(store, /sectionFeedback\(section,\"saved\"\)/);
   assert.match(store, /element\.type === "radio"/);
   assert.match(store, /element\.checked = element\.value === String\(state\.settings\[key\]\)/);
 });

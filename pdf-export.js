@@ -241,6 +241,7 @@ function buildPeriodPdfModel({
       { label: "Journées travaillées", value: String(monthData.workedDayCount || 0) },
     ],
     secondarySummary: [
+      { label: "Heures sup.", value: "Jour : dépassement brut ; total net : semaines du lundi au dimanche imputées à la période du dimanche." },
       dayTypeSummary ? { label: "Répartition", value: dayTypeSummary } : null,
       Number.isInteger(monthData.salaryAmountCents)
         ? { label: "Salaire période", value: formatCurrencyFromCents(monthData.salaryAmountCents) }
@@ -432,14 +433,12 @@ function renderKpiCards(doc, y, palette, cards) {
 }
 
 function renderSummaryLine(doc, y, palette, label, value) {
+  const width = doc.page.width - PAGE_MARGIN * 2 - 96;
+  usePdfFont(doc, "regular").fontSize(9.4);
+  const height = doc.heightOfString(safeText(value), {width});
   usePdfFont(doc, "bold").fillColor(palette.primary).fontSize(10.2).text(label, PAGE_MARGIN, y);
-  usePdfFont(doc, "regular")
-    .fillColor("#374151")
-    .fontSize(9.4)
-    .text(value, PAGE_MARGIN + 96, y, {
-      width: doc.page.width - PAGE_MARGIN * 2 - 96,
-    });
-  return y + 14;
+  usePdfFont(doc, "regular").fillColor("#374151").fontSize(9.4).text(value, PAGE_MARGIN + 96, y, {width});
+  return y + Math.max(14, height + 3);
 }
 
 function renderTableHeader(doc, y, columns, palette) {

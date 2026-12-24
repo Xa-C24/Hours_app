@@ -75,3 +75,13 @@ test("submitting preserves the draft without claiming a successful server save",
   assert.equal(state.statusVariant, "is-loading");
   assert.equal(state.isSaving, true);
 });
+
+test("phone tabs stay at the origin after hiding other pages, swipe only offsets the visible panel",()=>{
+ const start=view.indexOf("const applyTransform = (");
+ const end=view.indexOf("const syncActiveState",start);
+ const context=vm.createContext({phoneQuery:{matches:true},track:{style:{}},state:{index:4}});
+ vm.runInContext(view.slice(start,end)+"; this.transform=applyTransform;",context);
+ context.transform(); assert.equal(context.track.style.transform,"translate3d(0px, 0, 0)");
+ context.transform(-60,false);assert.equal(context.track.style.transform,"translate3d(-60px, 0, 0)");
+ context.phoneQuery.matches=false;context.transform();assert.equal(context.track.style.transform,"");
+});

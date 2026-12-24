@@ -11,7 +11,11 @@ if (process.env.NODE_ENV === "production" && !hasDatabaseUrl) {
   throw new Error("DATABASE_URL is required in production. PostgreSQL is the official production database.");
 }
 
+const { createStripeTest, readStripeTestConfig } = require("./services/stripe-test");
+const stripeTestConfig = readStripeTestConfig(process.env);
 const db = require("./db");
+const stripeTest = stripeTestConfig
+  ? createStripeTest({ config: stripeTestConfig, store: db.createStripeTestStore() }) : null;
 const { isRecoveryCodeUnexpired } = require("./services/recovery-code");
 const {
   buildPeriodWorkbook,
@@ -40,13 +44,21 @@ const {
 const app = express();
 app.locals.premiumOffer = require('./services/premium-offer');
 // Sandbox only: no production restriction before billing provides entitlements.
-const localFreePlan = process.env.HOURS_LOCAL_FREEMIUM === '1' && process.env.NODE_ENV !== 'production';
+const localFreePlan = Boolean(stripeTest) || (process.env.HOURS_LOCAL_FREEMIUM === '1' && process.env.NODE_ENV !== 'production');
+const { createAccountAccess } = require("./services/account-access");
+const getAccountAccess = createAccountAccess({
+  restrictFreePlan: localFreePlan,
+  loadRole: (username) => db.getUserRole(username),
+  hasPaidPremium: stripeTest?.hasPremium,
+});
 app.locals.premiumFeaturesAvailable = !localFreePlan;
+app.locals.accountRole = "user";
+app.locals.stripeTestEnabled = Boolean(stripeTest);
 const freeThemes = ["deep-ocean-blue", "forest-green", "lavender-mist"];
 app.locals.freeThemes = localFreePlan ? freeThemes : null;
 
-function restrictAppearance(settings) {
-  if (!localFreePlan) return settings;
+function restrictAppearance(settings, access) {
+  if (access.premiumFeaturesAvailable) return settings;
   return {
     ...settings,
     theme: freeThemes.includes(settings.theme) ? settings.theme : freeThemes[0],
@@ -562,7 +574,9 @@ function getPayPeriodMonthForDate(dateString) {
   ) {
     return "";
   }
+  // Set the day to 1 before changing months: 31 January belongs to February, not March.
   if (day >= 15) {
+    parsed.setDate(1);
     parsed.setMonth(parsed.getMonth() + 1);
   }
   return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}`;
@@ -636,7 +650,7 @@ async function getUserSettings(username) {
   // Keep API consumers and lightweight test adapters compatible while older
   // database adapters are being upgraded.
   const storedSettings = typeof db.getSettings === "function" ? await db.getSettings(username) : {};
-  return restrictAppearance(normalizeSettings(mergeSettings(DEFAULT_SETTINGS, storedSettings)));
+  return restrictAppearance(normalizeSettings(mergeSettings(DEFAULT_SETTINGS, storedSettings)), await getAccountAccess(username));
 }
 
 async function saveUserSettings(username, input) {
@@ -649,7 +663,7 @@ async function saveUserSettings(username, input) {
       : {}),
   };
   const nextSettings = normalizeSettingsPatch(nextInput);
-  if (localFreePlan) {
+  if (!(await getAccountAccess(username)).premiumFeaturesAvailable) {
     if (!freeThemes.includes(nextSettings.theme)) delete nextSettings.theme;
     delete nextSettings.accentColor;
   }
@@ -659,7 +673,7 @@ async function saveUserSettings(username, input) {
 
 async function resetUserSettings(username) {
   await db.resetSettings(username);
-  return restrictAppearance(normalizeSettings(DEFAULT_SETTINGS));
+  return restrictAppearance(normalizeSettings(DEFAULT_SETTINGS), await getAccountAccess(username));
 }
 
 function getOvertimeMinutes(workedMinutes) {
@@ -896,7 +910,8 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
   const normalizedMonth = normalizeMonth(month);
   const { startDate, endDate, inclusiveEndDate } = getMonthBounds(normalizedMonth);
   const calendarGridBounds = getCalendarGridBounds(startDate, inclusiveEndDate);
-  const salaryAmountCents = localFreePlan ? null : await db.getPayPeriodSalary(username, clientId, normalizedMonth);
+  const access = await getAccountAccess(username);
+  const salaryAmountCents = access.premiumFeaturesAvailable ? await db.getPayPeriodSalary(username, clientId, normalizedMonth) : null;
   const yearToDateBounds = getYearToDateBounds(endDate);
   let runningBalanceMinutes = 0;
   let runningBalanceWeekStart = "";
@@ -916,6 +931,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
 
       return {
         ...entry,
+        entry_fingerprint: workEntryFingerprint(entry),
         day_type: dayType,
         day_type_display: getDayTypeConfig(dayType).label,
         target_minutes: targetMinutes,
@@ -991,13 +1007,14 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
         week_start: entry.week_start,
         week_color_class: entry.week_color_class,
         week_total_hhmm: formatMinutesToHHMM(weekTotalMinutes),
-        week_total_overtime_hhmm: formatMinutesToHHMM(weeklyOvertimeByStart.get(entry.week_start) || 0),
+        // The pay-period exports include the net overtime only in the period containing the Sunday.
+        week_total_overtime_hhmm: formatMinutesToHHMM(attributedWeeklyOvertimeByStart.get(entry.week_start) || 0),
         week_total_recovered_hhmm: formatMinutesToHHMM(weekRecoveredMinutes),
         week_summary_label: formatWeekSummaryLabelFr(
           weekFirstWorkDate,
           weekLastWorkDate,
           weekNumber
-        ),
+        ) + ((weeklyOvertimeByStart.get(entry.week_start) || 0) > 0 && !attributedWeeklyOvertimeByStart.get(entry.week_start) ? " — sup. reportées à la période suivante" : ""),
       });
       weekTotalMinutes = 0;
       weekRecoveredMinutes = 0;
@@ -1007,6 +1024,16 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
     }
   }
 
+  // A week ending on the first day of a period can contain only entries from the prior period.
+  // Its overtime is still attributed here even when there are no in-period rows.
+  const summarizedWeeks = new Set(displayEntries.filter(row => row.is_week_total).map(row => row.week_start));
+  for (const [weekStart, minutes] of attributedWeeklyOvertimeByStart) {
+    if (minutes > 0 && !summarizedWeeks.has(weekStart)) displayEntries.unshift({
+      is_week_total: true, week_start: weekStart, week_total_hhmm: "00:00",
+      week_total_overtime_hhmm: formatMinutesToHHMM(minutes), week_total_recovered_hhmm: "00:00",
+      week_summary_label: "Sup. reportées de la période précédente — semaine " + getISOWeekNumber(weekStart),
+    });
+  }
   const totalMinutes = entries.reduce((sum, entry) => sum + entry.worked_minutes, 0);
   const totalOvertimeMinutes = [...attributedWeeklyOvertimeByStart.values()].reduce((sum, minutes) => sum + minutes, 0);
   const totalRecoveredMinutes = entries.reduce((sum, entry) => sum + entry.recovered_minutes, 0);
@@ -1048,7 +1075,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
     yearDayTypeCounts,
     totalMinutes,
     totalOvertimeMinutes,
-    weeklyOvertimeByStart: Object.fromEntries(weeklyOvertimeByStart),
+    weeklyOvertimeByStart: access.premiumFeaturesAvailable ? Object.fromEntries(weeklyOvertimeByStart) : {},
     totalHHMM: formatMinutesToHHMM(totalMinutes),
     totalOvertimeHHMM: formatMinutesToHHMM(totalOvertimeMinutes),
     totalRecoveredHHMM: formatMinutesToHHMM(totalRecoveredMinutes),
@@ -1082,11 +1109,12 @@ function serializeMonthDataForApi(month, clientId, monthData) {
     workedDayCount: monthData.workedDayCount,
     totalHHMM: monthData.totalHHMM,
     totalOvertimeMinutes: monthData.totalOvertimeMinutes,
-    weeklyOvertimeByStart: localFreePlan ? {} : monthData.weeklyOvertimeByStart,
+    weeklyOvertimeByStart: monthData.weeklyOvertimeByStart,
     totalOvertimeHHMM: monthData.totalOvertimeHHMM,
     totalRecoveredHHMM: monthData.totalRecoveredHHMM,
     dayTypeCounts: monthData.dayTypeCounts,
     entries: monthData.entries.map((entry) => ({
+      entry_fingerprint: entry.entry_fingerprint,
       work_date: entry.work_date,
       work_date_display: entry.work_date_display,
       worked_minutes: entry.worked_minutes,
@@ -1260,6 +1288,7 @@ function buildPeriodExportLines(monthData) {
       CSV_SEPARATOR
     )
   );
+  lines.push([escapeCsvValue("Calcul des heures sup."), escapeCsvValue("Jour : dépassement avant compensation. Total semaine et période : net du lundi au dimanche, attribué à la période contenant le dimanche.")].join(CSV_SEPARATOR));
   lines.push(
     [escapeCsvValue("Total heures recup"), escapeCsvValue(monthData.totalRecoveredHHMM)].join(
       CSV_SEPARATOR
@@ -1329,6 +1358,17 @@ function buildHistoryExportLines(client, entries) {
   return lines;
 }
 
+async function getDashboardWeekEntries(username, clientId, today, calendarEntries, periodStart, periodEnd, goal) {
+  if (!clientId) return [];
+  const start = getWeekStartMonday(today);
+  const end = addDaysToDateString(start, 7);
+  const grid = getCalendarGridBounds(periodStart, periodEnd);
+  if (Array.isArray(calendarEntries) && start >= grid.startDate && end <= grid.endDateExclusive) {
+    return calendarEntries.filter(entry => entry.work_date >= start && entry.work_date < end);
+  }
+  return decorateWorkEntries(await db.getWorkEntriesByClient(username, clientId, start, end), goal);
+}
+
 async function renderIndex(res, options = {}) {
   const username = options.username || res.locals.authUser || "";
   const userSettings = await getUserSettings(username);
@@ -1365,6 +1405,7 @@ async function renderIndex(res, options = {}) {
     originalWorkDate: "",
     originalWorkEntryFingerprint: "",
   };
+  const dashboardEntries = await getDashboardWeekEntries(username, selectedClient ? selectedClient.id : null, defaultFormData.date, calendarEntries, payPeriodStartDate, payPeriodEndDate, userSettings.dailyGoal);
   const editDate = isValidDate(options.editDate) ? options.editDate : "";
   const entryToEdit = editDate ? entries.find((entry) => entry.work_date === editDate) : null;
   const editFormData = entryToEdit
@@ -1393,6 +1434,7 @@ async function renderIndex(res, options = {}) {
     defaultEntryFormData: defaultFormData,
     entries,
     calendarEntries,
+    dashboardEntries,
     buildCalendarWeekSummaries,
     displayEntries,
     weeklyOvertimeByStart,
@@ -1494,6 +1536,10 @@ app.use(async (req, res, next) => {
       req.authUser = session.username;
       req.authSessionToken = session.token;
       res.locals.authUser = session.username;
+      const access = await getAccountAccess(session.username);
+      res.locals.accountRole = access.role;
+      res.locals.premiumFeaturesAvailable = access.premiumFeaturesAvailable;
+      res.locals.freeThemes = access.premiumFeaturesAvailable ? null : freeThemes;
     }
     next();
   } catch (error) {
@@ -1942,6 +1988,32 @@ if (IS_DEVELOPMENT) {
 }
 
 app.use(requireAuth);
+if (stripeTest) {
+  app.post("/billing/test/checkout", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (res.locals.accountRole === "admin") {
+      return res.status(409).type("text").send("Premium est deja inclus pour ce compte.");
+    }
+    try {
+      const url = await stripeTest.checkout(req.authUser);
+      if (url) return res.redirect(303, url);
+      return res.status(409).type("text").send("Un abonnement ou un paiement de test existe deja pour ce compte.");
+    } catch {
+      return res.status(503).type("text").send("Stripe test indisponible. Verifiez la cle et le tarif de test de 5 EUR par mois.");
+    }
+  });
+
+  app.get("/billing/test/result", (req, res) => {
+    const message = res.locals.premiumFeaturesAvailable
+      ? "Premium actif pour ce compte de test."
+      : "Stripe ne confirme pas encore un abonnement paye. Revenez dans l'application pour verifier.";
+    return res.set("Cache-Control", "no-store").type("html").send(
+      '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Hours App - Stripe test</title><p>' +
+      message + '</p><a href="/">Retour a mes heures</a></html>');
+  });
+  app.get("/billing/test/cancel", (req, res) => res.redirect(303, "/"));
+}
+
 app.use("/account-backup", require("./routes/account-backup").createAccountBackupRouter(db));
 
 app.get("/", async (req, res) => {
@@ -1954,6 +2026,7 @@ app.get("/", async (req, res) => {
 });
 
 app.get("/api/entries/by-date", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const clientId = normalizeClientId(req.query.clientId);
   const workDate = typeof req.query.date === "string" ? req.query.date.trim() : "";
 
@@ -1974,6 +2047,7 @@ app.get("/api/entries/by-date", async (req, res) => {
   return res.json({
     entry: {
       workDate: entry.work_date,
+      fingerprint: workEntryFingerprint(entry),
       dayType: normalizeDayType(entry.day_type) || DEFAULT_DAY_TYPE,
       arrivalTime: isWorkedDayType(entry.day_type) ? entry.arrival_time || "" : "",
       departureTime: isWorkedDayType(entry.day_type) ? entry.departure_time || "" : "",
@@ -2206,7 +2280,7 @@ app.post("/clients/:clientId/delete", async (req, res) => {
 });
 
 app.get("/export.xlsx", async (req, res) => {
-  if (localFreePlan) return premiumRequired(res);
+  if (!res.locals.premiumFeaturesAvailable) return premiumRequired(res);
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
@@ -2244,7 +2318,7 @@ app.get("/export.xlsx", async (req, res) => {
 });
 
 app.get("/export.pdf", async (req, res) => {
-  if (localFreePlan) return premiumRequired(res);
+  if (!res.locals.premiumFeaturesAvailable) return premiumRequired(res);
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
@@ -2280,7 +2354,7 @@ app.get("/export.pdf", async (req, res) => {
 });
 
 app.get("/export.csv", async (req, res) => {
-  if (localFreePlan) return premiumRequired(res);
+  if (!res.locals.premiumFeaturesAvailable) return premiumRequired(res);
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
@@ -2308,7 +2382,7 @@ app.get("/export.csv", async (req, res) => {
 });
 
 app.post("/pay-period-salary", async (req, res) => {
-  if (localFreePlan) return premiumRequired(res);
+  if (!res.locals.premiumFeaturesAvailable) return premiumRequired(res);
   const month = normalizeMonth(req.body.selectedMonth);
   const clientId = normalizeClientId(req.body.clientId);
   const salaryAmountInput = typeof req.body.salaryAmount === "string" ? req.body.salaryAmount.trim() : "";
@@ -2485,7 +2559,7 @@ app.use((error, req, res, next) => {
 });
 
 if (require.main === module) {
-  const server = app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, stripeTest ? "127.0.0.1" : "0.0.0.0", () => {
     console.log(`Hours app running on http://0.0.0.0:${PORT}`);
   });
   installGracefulShutdown({

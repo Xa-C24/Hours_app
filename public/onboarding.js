@@ -120,8 +120,10 @@
       fieldMap.dailyGoal.value = formatMinutes(settings.dailyGoal);
     }
     if (fieldMap.weeklyGoalHours) {
-      const weeklyGoalMinutes = Math.max(0, Number(settings.weeklyGoal || (settings.dailyGoal * 5)));
+      const weeklyGoalMinutes = window.hoursWorkGoals.weekly(settings.dailyGoal,settings.workingDays);
       fieldMap.weeklyGoalHours.value = String(Math.round((weeklyGoalMinutes / 60) * 100) / 100);
+      fieldMap.weeklyGoalHours.disabled = window.hoursWorkGoals.count(settings.workingDays)===0;
+      fieldMap.weeklyGoalHours.max=String(window.hoursWorkGoals.count(settings.workingDays)*24);
     }
     if (fieldMap.defaultStartTime) {
       fieldMap.defaultStartTime.value = settings.defaultStartTime || "09:00";
@@ -260,15 +262,12 @@
   function buildFieldPatch(key, value) {
     const settings = getSettings();
     switch (key) {
-      case "dailyGoal":
-        return { dailyGoal: parseMinutes(value, settings.dailyGoal) };
+      case "dailyGoal": {
+        const dailyGoal=parseMinutes(value,settings.dailyGoal);
+        return {dailyGoal,weeklyGoal:window.hoursWorkGoals.weekly(dailyGoal,settings.workingDays)};
+      }
       case "weeklyGoalHours": {
-        const hours = Number(String(value).trim().replace(",", "."));
-        if (!Number.isFinite(hours)) {
-          return null;
-        }
-        const weeklyGoal = Math.max(60, Math.min(7 * 24 * 60, Math.round(hours * 60)));
-        return { weeklyGoal, dailyGoal: Math.round(weeklyGoal / 5) };
+        return window.hoursWorkGoals.fromWeekly(value, settings.workingDays);
       }
       case "defaultPause":
         return { defaultPause: parseMinutes(value, settings.defaultPause) };

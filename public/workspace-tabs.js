@@ -22,6 +22,30 @@
     };
   }
 
+  function mobilePayPeriodMonthForDate(isoDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || ""))) return "";
+    const [year, month, day] = isoDate.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return "";
+    const period = new Date(year, month - 1 + (day >= 15 ? 1 : 0), 1);
+    return [String(period.getFullYear()),String(period.getMonth()+1).padStart(2,"0")].join("-");
+  }
+
+  function mobilePayPeriodBounds(monthValue, payload) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(payload?.payPeriodStartDate || "") && /^\d{4}-\d{2}-\d{2}$/.test(payload?.payPeriodEndDate || "") && payload.payPeriodStartDate <= payload.payPeriodEndDate) return {start:payload.payPeriodStartDate,end:payload.payPeriodEndDate};
+    const [year, month] = String(monthValue || "").split("-").map(Number);
+    if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return null;
+    const previous = new Date(year, month - 2, 15);
+    return {start: [String(previous.getFullYear()), String(previous.getMonth()+1).padStart(2,"0"), "15"].join("-"), end: [String(year),String(month).padStart(2,"0"),"14"].join("-")};
+  }
+
+  function clampMobileDateToPeriod(isoDate, monthValue, payload) {
+    const bounds = mobilePayPeriodBounds(monthValue,payload);
+    if (!bounds) return "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || "")) || isoDate < bounds.start) return bounds.start;
+    return isoDate > bounds.end ? bounds.end : isoDate;
+  }
+
   function bindPayPeriodMonthAutoSubmit(monthInput, options = {}) {
     const loadingStatus = options.loadingStatus || null;
     const scrollRestoreApi = options.scrollRestoreApi || null;
@@ -133,6 +157,9 @@
     module.exports = {
       createMonthCacheKey,
       createMonthCacheStore,
+      mobilePayPeriodMonthForDate,
+      mobilePayPeriodBounds,
+      clampMobileDateToPeriod,
       bindPayPeriodMonthAutoSubmit,
       bindPayPeriodCalendarNavigationRestore,
     };
@@ -426,6 +453,7 @@
           <input type="hidden" name="clientId" value="${escapeHtml(bootstrap.selectedClientId || "")}" />
           <input type="hidden" name="selectedMonth" value="${escapeHtml(bootstrap.selectedMonth || "")}" />
           <input type="hidden" name="originalWorkDate" value="${escapeHtml(entry.work_date)}" />
+          <input type="hidden" name="originalWorkEntryFingerprint" value="${escapeHtml(entry.entry_fingerprint || "")}" />
 
           <div class="day-details-grid">
             <div class="field form-field">
@@ -691,11 +719,19 @@
     const mobileCalendarGrid = document.querySelector("[data-mobile-calendar-grid]");
     const mobileCalendarWeekdays = document.querySelector("[data-mobile-calendar-weekdays]");
     const mobileCalendarDetails = document.querySelector("[data-mobile-calendar-details]");
+    const mobileCalendarTotals = document.querySelector("[data-mobile-calendar-totals]");
     const mobileCalendarFeedback = document.querySelector("[data-mobile-calendar-feedback]");
     const monthInput = document.getElementById("month");
     const monthLabel = document.querySelector("[data-mobile-calendar-label]");
     const periodLabel = document.querySelector("[data-mobile-calendar-period]");
     const exportLinks = Array.from(document.querySelectorAll('.month-form a[href^="/export."]'));
+    const periodExportMenu = document.querySelector("[data-period-export-menu]");
+    const periodExportContext = document.querySelector("[data-period-export-context]");
+    if (periodExportMenu) {
+      document.addEventListener("click", event => { if (!periodExportMenu.contains(event.target)) periodExportMenu.open = false; });
+      periodExportMenu.addEventListener("keydown", event => { if (event.key === "Escape" && periodExportMenu.open) { periodExportMenu.open = false; periodExportMenu.querySelector("summary")?.focus(); } });
+      exportLinks.forEach(link => link.addEventListener("click", () => { periodExportMenu.open = false; }));
+    }
     const compactQuery = window.matchMedia("(max-width: 1050px)");
 
     if (
@@ -715,7 +751,7 @@
     const activeClientId = String(bootstrap.selectedClientId || "").trim();
     const monthCache = createMonthCacheStore();
     const todayIso = toIsoDate(new Date());
-    const loadedMonth = /^\d{4}-\d{2}$/.test(bootstrap.selectedMonth || "") ? bootstrap.selectedMonth : todayIso.slice(0, 7);
+    const loadedMonth = /^\d{4}-\d{2}$/.test(bootstrap.selectedMonth || "") ? bootstrap.selectedMonth : mobilePayPeriodMonthForDate(todayIso);
     const initialSelectedDate = parseIsoDate(bootstrap.selectedDate || "") ? bootstrap.selectedDate : todayIso;
 
     if (bootstrap.initialMonthData && activeClientId && loadedMonth) {
@@ -747,20 +783,9 @@
       ].join("-");
     }
 
-    function clampDateToMonth(isoDate, monthValue) {
-      const targetDate = parseIsoDate(isoDate) || parseIsoDate(`${monthValue}-01`) || new Date();
-      const [year, month] = monthValue.split("-").map(Number);
-      const lastDay = new Date(year, month, 0).getDate();
-      const safeDay = Math.min(targetDate.getDate(), lastDay);
-      return toIsoDate(new Date(year, month - 1, safeDay));
-    }
-
     const state = {
       activeMonth: loadedMonth,
-      selectedDate:
-        initialSelectedDate.slice(0, 7) === loadedMonth
-          ? initialSelectedDate
-          : clampDateToMonth(initialSelectedDate, loadedMonth),
+      selectedDate: clampMobileDateToPeriod(initialSelectedDate, loadedMonth, bootstrap.initialMonthData),
       isLoading: false,
       errorMessage: "",
       pendingRequestKey: "",
@@ -801,6 +826,12 @@
     }
 
     function syncExportLinks(monthValue) {
+      if (periodExportContext) {
+        const monthData = monthCache.get(activeClientId, monthValue);
+        const bounds = mobilePayPeriodBounds(monthValue, monthData);
+        const format = iso => iso.split("-").reverse().join("/");
+        periodExportContext.textContent = monthData?.payPeriodLabel || (bounds ? "Du " + format(bounds.start) + " au " + format(bounds.end) : "Période " + monthValue);
+      }
       exportLinks.forEach((link) => {
         if (!(link instanceof HTMLAnchorElement)) {
           return;
@@ -898,12 +929,13 @@
 
       if (entry) {
         if (entry.is_worked_day) {
-          tone = entry.under_target ? "partial" : "complete";
-          label = entry.under_target ? "Journée partielle" : "Journée complete";
+          const remote = String(entry.day_type || "").split("__").includes("remote");
+          tone = remote ? "remote" : (entry.under_target ? "partial" : "complete");
+          label = remote ? (entry.under_target ? "Télétravail · objectif non atteint" : "Télétravail") : (entry.under_target ? "Journée partielle" : "Journée complète");
         } else if (entry.day_type === "sick_leave") {
           tone = "sick";
           label = entry.day_type_display || "Maladie";
-        } else if (entry.day_type === "leave" || entry.day_type === "rtt" || entry.day_type === "holiday") {
+        } else if (entry.day_type === "leave" || entry.day_type === "rtt" || entry.day_type === "holiday" || String(entry.day_type || "").includes("__")) {
           tone = "leave";
           label = entry.day_type_display || "Absence";
         } else {
@@ -996,25 +1028,42 @@
           </article>
         </div>
         ${commentMarkup}
+        <div class="form-actions mobile-calendar-edit-actions">
+          <button type="button" class="btn-save-primary" data-mobile-calendar-edit="${escapeHtml(selectedDate)}">Modifier la journée</button>
+        </div>
         ${detailActions}
       `;
+    }
+
+    function renderPeriodTotals(monthData) {
+      if (!mobileCalendarTotals) return;
+      const minutes = value => { const n = Math.max(0, Number(value) || 0); return `${String(Math.floor(n / 60)).padStart(2,"0")}:${String(Math.floor(n % 60)).padStart(2,"0")}`; };
+      const total = monthData?.totalHHMM || (Array.isArray(monthData?.entries) ? minutes(monthData.entries.reduce((sum,e)=>sum+Number(e.worked_minutes || 0),0)) : "—");
+      const overtime = monthData?.totalOvertimeHHMM || (monthData && Number.isFinite(Number(monthData.totalOvertimeMinutes)) ? minutes(monthData.totalOvertimeMinutes) : "—");
+      const selected = parseIsoDate(state.selectedDate);
+      if (selected) selected.setDate(selected.getDate() - (selected.getDay() + 6) % 7);
+      const weekKey = selected ? toIsoDate(selected) : "";
+      const weekly = bootstrap.premiumFeaturesAvailable && monthData && weekKey ? minutes(monthData.weeklyOvertimeByStart?.[weekKey] || 0) : "—";
+      mobileCalendarTotals.innerHTML = `${bootstrap.premiumFeaturesAvailable ? `<div><span>Heures sup. nettes • semaine sélectionnée</span><strong>${escapeHtml(weekly)}</strong></div>` : ""}<div><span>Heures sup. cumulées • période</span><strong>${escapeHtml(overtime)}</strong></div><div><span>Total travaillé • période</span><strong>${escapeHtml(total)}</strong></div>`;
     }
 
     function renderMonth() {
       const monthValue = state.activeMonth;
       const monthData = getCurrentMonthData();
-      const [year, month] = monthValue.split("-").map(Number);
-      const firstOfMonth = new Date(year, month - 1, 1);
-      const dayOffset = firstDayOfWeek === "sunday" ? firstOfMonth.getDay() : (firstOfMonth.getDay() + 6) % 7;
-      const gridStart = new Date(year, month - 1, 1 - dayOffset);
+      const bounds = mobilePayPeriodBounds(monthValue,monthData);
+      if (!bounds) return;
+      const firstOfPeriod = parseIsoDate(bounds.start);
+      if (!firstOfPeriod) return;
+      const dayOffset = firstDayOfWeek === "sunday" ? firstOfPeriod.getDay() : (firstOfPeriod.getDay() + 6) % 7;
+      const gridStart = new Date(firstOfPeriod.getFullYear(), firstOfPeriod.getMonth(), firstOfPeriod.getDate() - dayOffset);
       const cells = [];
 
       for (let index = 0; index < 42; index += 1) {
         const currentDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index);
         const isoDate = toIsoDate(currentDate);
-        const isCurrentMonth = currentDate.getMonth() === month - 1;
+        const isInPeriod = isoDate >= bounds.start && isoDate <= bounds.end;
 
-        if (!isCurrentMonth) {
+        if (!isInPeriod) {
           cells.push(`
             <div class="mobile-calendar-day-filler" aria-hidden="true">
               <span>${currentDate.getDate()}</span>
@@ -1023,10 +1072,13 @@
           continue;
         }
 
-        const { tone, label } = getStateForDate(isoDate);
+        const { entry, tone, label } = getStateForDate(isoDate);
         const isToday = isoDate === todayIso;
         const isSelected = isoDate === state.selectedDate;
-        const ariaLabel = `${getDateLabel(isoDate)} - ${label}`;
+        const shortStatus = entry?.is_worked_day ? (entry.worked_hhmm || "00:00")
+          : entry ? ({ leave: "CP", rtt: "RTT", sick_leave: "Arrêt", holiday: "Fér." }[entry.day_type] || "Abs.")
+          : tone === "missing" ? "!" : "";
+        const ariaLabel = `${getDateLabel(isoDate)} - ${label}${entry?.is_worked_day ? ` - ${entry.worked_hhmm || "00:00"}` : ""}`;
 
         cells.push(`
           <button
@@ -1034,9 +1086,12 @@
             class="mobile-calendar-day is-${escapeHtml(tone)}${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}"
             data-mobile-calendar-day="${escapeHtml(isoDate)}"
             aria-pressed="${String(isSelected)}"
+            ${isToday ? 'aria-current="date"' : ""}
+            data-state-tone="${escapeHtml(tone)}"
             aria-label="${escapeHtml(ariaLabel)}"
           >
-            <span class="mobile-calendar-day-number">${currentDate.getDate()}</span>
+            <span class="mobile-calendar-day-number">${currentDate.getDate()}${tone === "remote" ? '<small class="mobile-remote-badge" aria-hidden="true">TT</small>' : ""}</span>
+            <span class="mobile-calendar-day-status" aria-hidden="true">${escapeHtml(shortStatus)}</span>
             <span class="mobile-calendar-day-indicator" aria-hidden="true"></span>
           </button>
         `);
@@ -1050,6 +1105,7 @@
       }
 
       mobileCalendarGrid.innerHTML = cells.join("");
+      renderPeriodTotals(monthData);
       renderDetails();
     }
 
@@ -1059,7 +1115,9 @@
         return;
       }
       const nextIsoDate = toIsoDate(parsedDate);
-      const nextMonth = nextIsoDate.slice(0, 7);
+      const bounds = mobilePayPeriodBounds(state.activeMonth,getCurrentMonthData());
+      const nextMonth = bounds && nextIsoDate >= bounds.start && nextIsoDate <= bounds.end ? state.activeMonth : mobilePayPeriodMonthForDate(nextIsoDate);
+      if (!nextMonth) return;
       await ensureMonthLoaded(nextMonth);
       state.selectedDate = nextIsoDate;
       state.activeMonth = nextMonth;
@@ -1078,7 +1136,7 @@
       }
       await ensureMonthLoaded(nextMonth);
       state.activeMonth = nextMonth;
-      state.selectedDate = clampDateToMonth(preferredDate, nextMonth);
+      state.selectedDate = clampMobileDateToPeriod(preferredDate,nextMonth,getCurrentMonthData());
       syncMonthInput(state.activeMonth);
       syncExportLinks(state.activeMonth);
       syncEntryDateInput(state.selectedDate);
@@ -1150,9 +1208,9 @@
         return;
       }
 
-      const createButton = event.target instanceof HTMLElement ? event.target.closest("[data-mobile-calendar-create]") : null;
+      const createButton = event.target instanceof HTMLElement ? event.target.closest("[data-mobile-calendar-create], [data-mobile-calendar-edit]") : null;
       if (createButton) {
-        openEntryForDate(createButton.dataset.mobileCalendarCreate || "");
+        openEntryForDate(createButton.dataset.mobileCalendarCreate || createButton.dataset.mobileCalendarEdit || "");
       }
     });
 

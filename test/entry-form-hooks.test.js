@@ -143,7 +143,7 @@ test("month selection submits the existing GET form once and restores the pay pe
   assert.doesNotMatch(view, /<button type="submit" data-ripple>Afficher<\/button>/);
   assert.match(view, /id="monthLoadingStatus" class="month-loading-status" role="status" aria-live="polite" hidden>Chargement\.\.\.<\/span>/);
   assert.match(view, /<details class="export-menu">/);
-  assert.match(view, /<script src="\/workspace-tabs\.js\?v=half-days-v1"><\/script>/);
+  assert.match(view, /<script src="\/workspace-tabs\.js\?v=half-days-v1&amp;calendar=20261224-tt-edit"><\/script>/);
   assert.match(script, /function bindPayPeriodMonthAutoSubmit\(monthInput, options = \{\}\)/);
   assert.match(script, /const form = monthInput\.closest\("form"\)/);
   assert.match(script, /String\(form\.method \|\| ""\)\.toLowerCase\(\) !== "get"/);

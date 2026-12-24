@@ -58,8 +58,8 @@ async function validateAndPrepareWorkEntry(input, dependencies) {
     workedMinutes = departureMinutes - arrivalMinutes - breakMinutes;
     if (workedMinutes < 0) return { ok: false, message: "La pause dejeuner est trop longue pour ce creneau horaire.", normalizedClientId, client, formData: { workDate, dayType: normalizedDayType, arrivalTime, departureTime, lunchBreakMinutes, commentText: normalizedComment, originalWorkDate: safeOriginalWorkDate } };
   } else {
-    safeArrivalTime = "";
-    safeDepartureTime = "";
+    safeArrivalTime = "00:00";
+    safeDepartureTime = "00:00";
   }
   return { ok: true, client, normalizedClientId, originalWorkDate: safeOriginalWorkDate, entry: { client_id: client.id, work_date: workDate, day_type: normalizedDayType, arrival_time: safeArrivalTime, departure_time: safeDepartureTime, lunch_break_minutes: breakMinutes, worked_minutes: workedMinutes, comment_text: normalizedComment } };
 }

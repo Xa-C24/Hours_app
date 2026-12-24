@@ -7,6 +7,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id BIGSERIAL PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,
+  role SMALLINT NOT NULL DEFAULT 1 CONSTRAINT users_role_check CHECK (role IN (1, 2)),
   password_salt TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   recovery_code_salt TEXT,

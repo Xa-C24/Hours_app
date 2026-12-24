@@ -71,7 +71,8 @@ test("afternoon work, two absences, and full worked days keep their respective d
   assert.equal(afternoon.entry.worked_minutes, 210);
   const absent = await validateAndPrepareWorkEntry({ ...input, dayType: "rtt__leave", arrivalTime: "bad", departureTime: "bad" }, dependencies);
   assert.equal(absent.entry.worked_minutes, 0);
-  assert.equal(absent.entry.arrival_time, "");
+  assert.equal(absent.entry.arrival_time, "00:00");
+  assert.equal(absent.entry.departure_time, "00:00");
   const full = await validateAndPrepareWorkEntry({ ...input, dayType: "office", departureTime: "17:00" }, dependencies);
   assert.equal(full.entry.worked_minutes, 420);
   const mixedWork = await validateAndPrepareWorkEntry({ ...input, dayType: "office__remote", departureTime: "17:00" }, dependencies);
@@ -92,6 +93,7 @@ test("calendar totals use half the target and count half a day of leave", async 
   const record = (await validateAndPrepareWorkEntry(input, dependencies)).entry;
   require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
     getWorkEntriesByClient: async () => [record],
+    getUserRole: async () => 1,
     getPayPeriodSalary: async () => 0,
   } };
   delete require.cache[serverPath];

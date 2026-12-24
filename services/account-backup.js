@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { postgresDateOnly } = require("./postgres-date-only");
 const { normalizeSettings, SETTING_KEYS } = require("../settings");
 const { options, workedFraction } = require("../public/day-types");
 const fields = {
@@ -70,7 +71,7 @@ function summary(data) {
 }
 function envelope(username, data) { return { format:"timehours-account", version:1, owner:ownerKey(username), createdAt:new Date().toISOString(), data }; }
 function canonicalRow(row) {
-  return Object.fromEntries(Object.entries(row).map(([k,v])=>[k, v instanceof Date ? (k === "work_date" ? v.toISOString().slice(0,10) : v.toISOString()) : ["id","client_id","salary_amount_cents","lunch_break_minutes","worked_minutes"].includes(k) ? Number(v) : v]));
+  return Object.fromEntries(Object.entries(row).map(([k,v])=>[k, v instanceof Date ? (k === "work_date" ? postgresDateOnly(v) : v.toISOString()) : ["id","client_id","salary_amount_cents","lunch_break_minutes","worked_minutes"].includes(k) ? Number(v) : v]));
 }
 function verifyRestored(after, data, ids) {
   for (const [table, columns] of Object.entries(fields)) {

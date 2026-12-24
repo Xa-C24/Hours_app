@@ -57,7 +57,7 @@ async function setup(confirm, options = {}) {
         return { ok: true, json: async () => ({ version: 1, serverNow: Date.now(), state: { start, end, pauseMs: 30 * 60000, pausedAt: null, clientId: "1", date } }) };
       },
     },
-    sessionStorage: { getItem: () => JSON.stringify({ start, end, pauseMs: 30 * 60000, pausedAt: null, clientId: "1", date }), setItem() {} },
+    sessionStorage: { getItem: () => options.noLegacy ? null : JSON.stringify({ start, end, pauseMs: 30 * 60000, pausedAt: null, clientId: "1", date }), setItem() {} },
     Event: class {}, setInterval: (callback, delay) => intervals.set(delay, callback),
     Date: class extends Date { static now() { return options.now ? options.now() : Date.now(); } }, AbortSignal,
   });
@@ -217,4 +217,14 @@ test("lost stop response is recovered from the server without duplicate submissi
   assert.match(app.status.textContent, /Chronomètre arrêté/);
   assert.equal(writes, 1);
   assert.equal(app.submissions(), 0);
+});
+
+test("initial entry reveals manual hours only when the server confirms no timer or recovery", async () => {
+  const empty = await setup(true, { noLegacy: true, fetch: async () => ({ok:true,json:async()=>({version:1,serverNow:Date.now(),state:null})}) });
+  assert.equal(empty.classes.has("timer-manual"),true);
+  assert.equal(empty.manual.attributes["aria-expanded"],"true");
+  assert.equal(empty.submissions(),0);
+  const running = await setup(true, { noLegacy:true, fetch:async (url,req,f)=>({ok:true,json:async()=>({version:1,serverNow:Date.now(),state:{start:f.start,end:null,pauseMs:0,pausedAt:null,clientId:"1",date:f.date}})}) });
+  assert.equal(running.classes.has("timer-manual"),false);
+  assert.equal(running.submissions(),0);
 });

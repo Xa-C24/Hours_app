@@ -127,7 +127,7 @@ async function withMonthApiServer(run) {
     id: dbModulePath,
     filename: dbModulePath,
     loaded: true,
-    exports: mockDb,
+    exports: Object.assign(mockDb, { getUserRole: async () => 1 }),
   };
 
   const { app } = require(serverModulePath);

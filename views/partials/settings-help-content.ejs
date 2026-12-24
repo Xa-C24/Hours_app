@@ -1,0 +1,17 @@
+<div class="settings-mobile-stack settings-help-content">
+  <label class="form-field"><span class="form-label">Rechercher dans l'aide</span><input class="form-input" type="search" placeholder="Chrono, statut, export, sauvegarde..." data-settings-help-search /></label>
+  <div class="settings-help-grid" data-settings-help-grid>
+    <% const guides = [
+      ["Saisir une journée", "saisie heures horaires client", "Choisissez le client et la date, contrôlez arrivée, départ et pause, puis enregistrez."],
+      ["Utiliser le chronomètre", "chrono démarrer pause terminer", "Démarrez le chrono, mettez-le en pause si nécessaire, puis terminez et vérifiez les horaires avant de sauvegarder."],
+      ["Corriger un statut", "calendrier agenda télétravail bureau arrêt congé RTT férié demi-journée", "Ouvrez une journée dans l’agenda, choisissez le statut ou la saisie par demi-journée, puis enregistrez."],
+      ["Comprendre les heures supplémentaires", "calcul objectif heures sup semaine période", "Les heures supplémentaires nettes sont calculées du lundi au dimanche, avec compensation des journées courtes. La période de paie va du 15 au 14."],
+      ["Exporter mes heures", "PDF Excel CSV export", "Dans le calendrier, sélectionnez la période et le client, puis utilisez le menu Exporter. Les exports sont réservés aux comptes Premium."],
+      ["Sauvegarder mes données", "sauvegarde compte archive restauration", "Dans Compte et données, exportez une sauvegarde complète. Une restauration doit être vérifiée avant validation."]
+    ]; guides.forEach(([title,keys,copy])=>{ %>
+      <article class="app-card-compact settings-help-card" data-settings-help-item data-search-text="<%= title + ' ' + keys + ' ' + copy %>"><strong><%= title %></strong><span><%= copy %></span></article>
+    <% }); %>
+    <p data-settings-help-empty hidden role="status">Aucun résultat. Essayez un autre mot.</p>
+  </div>
+  <button type="button" class="button-link button-neutral" data-onboarding-relaunch data-ripple>Revoir la prise en main</button>
+</div>

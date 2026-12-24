@@ -76,6 +76,8 @@
       document.querySelector('[data-dashboard-action="history"]')?.click();
       requestAnimationFrame(()=>{
         const panel=document.querySelector("[data-account-backup]");
+        const disclosure=panel?.closest("details");
+        if(disclosure) disclosure.open=true;
         highlight(panel);
         panel?.scrollIntoView({behavior:window.hoursMotion?.scrollBehavior() || "instant",block:"start"});
       });

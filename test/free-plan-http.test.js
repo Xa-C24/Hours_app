@@ -14,15 +14,36 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
   process.env.ACCOUNT_BACKUP_DIR = path.join(fixture, "backups");
   process.env.NODE_ENV = "test";
   process.env.HOURS_LOCAL_FREEMIUM = "1";
+  const Database = require("better-sqlite3");
+  // Simulate an existing auth database created before users had roles.
+  const legacy = new Database(process.env.DB_PATH);
+  legacy.exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)");
+  legacy.exec("INSERT INTO users (username,password_salt,password_hash,created_at,updated_at) VALUES ('legacy-user','fixture','fixture','2026-01-01','2026-01-01')");
+  legacy.close();
   const db = require("../db");
-  const { app } = require("../server");
   const username = "fixture-free-plan", token = "b".repeat(64), month = "2026-10", day = "2026-10-02";
+  const adminUser = "fixture-admin", adminToken = "c".repeat(64);
   let server;
   try {
     db.createUser({ username, password_salt: "fixture", password_hash: "fixture", recovery_code_salt: null, recovery_code_hash: null });
     db.upsertSession({ token, username, expires_at_ms: Date.now()+60000 });
     const client = db.createClient(username, { company_name: "Client fictif" });
     db.upsertPayPeriodSalary(username, { client_id: client.id, pay_period_month: month, salary_amount_cents: 159925 });
+    db.createUser({ username: adminUser, password_salt: "fixture", password_hash: "fixture", recovery_code_salt: null, recovery_code_hash: null, role: 2 });
+    const foreignOnly = db.createClient(username, { company_name: "Client reserve au compte normal" });
+    const foreignQuery = "?month=" + month + "&clientId=" + foreignOnly.id;
+    const adminClient = db.createClient(adminUser, { company_name: "Client admin fictif" });
+    assert.equal(db.getUserRole("legacy-user"),1);
+    assert.equal(db.getUserRole(username),1);
+    assert.equal(db.getUserRole(adminUser),1,"new accounts cannot self-promote");
+    const roleDb = new Database(process.env.DB_PATH);
+    try {
+      assert.throws(() => roleDb.prepare("UPDATE users SET role=3 WHERE username=?").run(adminUser), /CHECK constraint/);
+      assert.throws(() => roleDb.prepare("UPDATE users SET role=NULL WHERE username=?").run(adminUser), /NOT NULL/);
+      assert.equal(roleDb.prepare("UPDATE users SET role=2 WHERE username=? AND role=1").run(adminUser).changes,1);
+    } finally { roleDb.close(); }
+    db.upsertSession({ token: adminToken, username: adminUser, expires_at_ms: Date.now()+60000 });
+    const { app } = require("../server");
     server = await new Promise((resolve,reject) => {
       const s = app.listen(0,"127.0.0.1",()=>resolve(s)); s.once("error",reject);
     });
@@ -69,6 +90,42 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     assert.deepEqual((await calendar.json()).data.calendar.weeklyOvertimeByStart,{});
     const backup = await post("/account-backup/create",{});
     assert.equal(backup.status,200);
+    const spoof = await post("/api/settings", { role: "admin", premiumFeaturesAvailable: true });
+    assert.equal((await spoof.json()).settings.role, undefined);
+    assert.equal((await fetch(base+"/export.csv"+q,{headers:{cookie,"X-Role":"admin"}})).status,403);
+
+    let adminCookie = "hours_session=" + adminToken;
+    const adminGet = route => fetch(base+route,{headers:{cookie:adminCookie},redirect:"manual"});
+    const aq = "?month=" + month + "&clientId=" + adminClient.id;
+    const adminPage = await adminGet("/"+aq);
+    assert.equal(adminPage.status,200);
+    const adminHtml = await adminPage.text();
+    assert.match(adminHtml,/Compte administrateur/);
+    assert.match(adminHtml,/href="\/export\.csv/);
+    const adminCsrfCookie = adminPage.headers.getSetCookie().find(x=>x.startsWith("hours_csrf="))?.split(";")[0];
+    assert.ok(adminCsrfCookie);
+    adminCookie += "; " + adminCsrfCookie;
+    const adminCsrf = adminCsrfCookie.slice(adminCsrfCookie.indexOf("=")+1);
+    const adminPost = (route,body) => fetch(base+route,{method:"POST",headers:{cookie:adminCookie,"Content-Type":"application/json"},body:JSON.stringify({...body,_csrf:adminCsrf}),redirect:"manual"});
+    const adminSettings = await adminPost("/api/settings", {theme:"dark",accentColor:"coral"});
+    assert.equal((await adminSettings.json()).settings.theme,"dark");
+    const adminSalary = await adminPost("/pay-period-salary",{clientId:adminClient.id,selectedMonth:month,salaryAmount:"1234.56"});
+    assert.equal(adminSalary.status,302);
+    assert.equal(db.getPayPeriodSalary(adminUser,adminClient.id,month),123456);
+    for (const ext of ["csv", "pdf", "xlsx"]) {
+      const own = await adminGet("/export."+ext+aq);
+      assert.equal(own.status,200,ext);
+      await own.arrayBuffer();
+      assert.equal((await adminGet("/export."+ext+foreignQuery)).status,400,ext+" cross-account");
+    }
+    assert.equal((await adminGet("/api/v1/calendar"+foreignQuery)).status,404);
+    const sharedId = await adminGet("/api/v1/calendar"+q);
+    assert.match(JSON.stringify(await sharedId.json()), /Client admin fictif/);
+    assert.doesNotMatch(JSON.stringify(await (await get("/api/v1/calendar"+q)).json()), /Client admin fictif/);
+    assert.equal((await get("/export.csv"+q)).status,403);
+    const revokeDb = new Database(process.env.DB_PATH);
+    try { revokeDb.prepare("UPDATE users SET role=1 WHERE username=?").run(adminUser); } finally { revokeDb.close(); }
+    assert.equal((await adminGet("/export.csv"+aq)).status,403,"revocation applies to the existing session");
   } finally {
     if(server) await new Promise(resolve=>server.close(resolve));
     await db.close();

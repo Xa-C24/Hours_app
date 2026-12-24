@@ -1,4 +1,5 @@
 const { Pool } = require("pg");
+const { postgresDateOnly } = require("./services/postgres-date-only");
 const { createDatabaseInitializer } = require("./services/database-initializer");
 const { workEntryFingerprint } = require("./services/work-entry-service");
 const { logSafeError } = require("./services/server-reliability");
@@ -49,7 +50,7 @@ function mapWorkEntryRow(row) {
     ...row,
     id: Number(row.id),
     client_id: Number(row.client_id),
-    work_date: row.work_date instanceof Date ? row.work_date.toISOString().slice(0, 10) : String(row.work_date),
+    work_date: postgresDateOnly(row.work_date),
   };
 }
 
@@ -819,6 +820,11 @@ module.exports = {
   resetSettings,
   getUserByUsername,
   createUser,
+  getUserRole: async (username) => {
+    await initializeDatabase();
+    const result = await pool.query("SELECT role FROM users WHERE username = $1", [username]);
+    return result.rows[0]?.role;
+  },
   deleteUserAfterFailedProvisioning,
   updateUserPassword,
   updateUserPasswordAndRecoveryCode,

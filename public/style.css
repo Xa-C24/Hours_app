@@ -10280,7 +10280,7 @@ body.has-command-palette {
   }
 
   .table-wrapper-history table {
-    min-width: 720px;
+    min-width: 701px;
   }
 
   .table-wrapper-history {
@@ -10504,6 +10504,10 @@ body.has-command-palette {
     right: 0.7rem;
     width: auto;
     max-height: calc(100vh - 7rem - env(safe-area-inset-bottom));
+  }
+
+  .toast-viewport .toast-item:not(:last-child):not(.is-error) {
+    display: none;
   }
 
   .toast-viewport {
@@ -14698,11 +14702,11 @@ body.has-command-palette {
   }
 
   :root .mobile-premium-track > .mobile-premium-view[data-mobile-view="dashboard"] {
-    order: 1;
+    order: 0;
   }
 
   :root .mobile-premium-track > .mobile-premium-view[data-mobile-view="entry"] {
-    order: 0;
+    order: -1;
   }
 
   :root .mobile-premium-nav {
@@ -15723,7 +15727,7 @@ label.half-day-toggle > input[type="checkbox"] {
 :root[data-style="premium"] .home-premium-page .cockpit-overview-shell {
   display: grid;
   grid-template-columns: minmax(15rem, 0.78fr) minmax(0, 1.72fr);
-  grid-template-areas: "hero hero" "timer timer" "actions week";
+  grid-template-areas: "timer timer" "actions actions" "hero hero" "week week";
   align-items: start;
   gap: 0.7rem 1rem;
   min-width: 0;
@@ -15877,8 +15881,8 @@ label.half-day-toggle > input[type="checkbox"] {
   letter-spacing: -0.04em;
 }
 
-:root[data-style="premium"] .home-premium-page .cockpit-quick-actions { grid-area: actions; grid-column: auto; }
-:root[data-style="premium"] .home-premium-page .cockpit-week-activity { grid-area: week; grid-column: auto; }
+:root[data-style="premium"] .home-premium-page .cockpit-quick-actions { grid-area: actions; grid-column: 1 / -1; }
+:root[data-style="premium"] .home-premium-page .cockpit-week-activity { grid-area: week; grid-column: 1 / -1; }
 
 :root[data-style="premium"] .home-premium-page .cockpit-panel {
   align-content: start;
@@ -16559,7 +16563,7 @@ label.half-day-toggle > input[type="checkbox"] {
   :root[data-style="premium"] .home-premium-page .premium-dashboard-grid.cockpit-dashboard { grid-template-columns: minmax(0, 1fr); }
   :root[data-style="premium"] .home-premium-page .cockpit-overview-shell {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "hero" "timer" "actions" "week";
+    grid-template-areas: "timer" "actions" "hero" "week";
     gap: 0.55rem;
     padding: 0.75rem;
     border-radius: 18px;
@@ -16872,3 +16876,284 @@ label.half-day-toggle > input[type="checkbox"] {
 }
 .account-backup [data-backup-confirm] { display: block; margin: .5rem 0; }
 .account-backup li { margin: .5rem 0; overflow-wrap: anywhere; }
+
+body.home-premium-page .onboarding-actions button[hidden],
+body.home-premium-page .onboarding-topbar-actions button[hidden],
+body.has-onboarding .toast-viewport .toast-item:not(.is-error) {
+  display: none !important;
+}
+
+/* Home: put the daily work entry ahead of the reporting cards. */
+:root .home-premium-page .cockpit-action-card.cockpit-action-card-primary {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--card-bg));
+}
+@media (min-width: 701px) {
+  :root[data-style="premium"] .home-premium-page .cockpit-quick-actions .cockpit-action-grid {
+    grid-template-columns: minmax(0, 1.65fr) repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Home ergonomics: keep work controls above reporting, whatever the selected theme. */
+:root[data-style] .home-premium-page .home-header-spacer { height: clamp(0.75rem, 2vw, 2rem); }
+:root[data-style] .home-premium-page .cockpit-timer-controls:not([hidden]) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.25fr) minmax(0, 1.5fr);
+  grid-template-areas: "heading clock status actions" "context clock status actions" "warning warning warning warning";
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 36%, var(--border));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-bg) 92%, var(--primary));
+  text-align: left;
+}
+:root[data-style] .home-premium-page .cockpit-timer-heading { grid-area: heading; margin: 0; font-size: 1rem; }
+:root[data-style] .home-premium-page .cockpit-timer-controls [data-cockpit-timer-context] { grid-area: context; margin: 0; color: var(--muted); }
+:root[data-style] .home-premium-page .cockpit-timer-controls [data-cockpit-timer-clock] { grid-area: clock; font-size: clamp(1.7rem, 2.5vw, 2.4rem); line-height: 1.1; color: var(--primary); white-space: nowrap; }
+:root[data-style] .home-premium-page .cockpit-timer-controls [data-cockpit-timer-status] { grid-area: status; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+:root[data-style] .home-premium-page .cockpit-timer-controls .work-timer-warning { grid-area: warning; }
+:root[data-style] .home-premium-page .cockpit-timer-controls .work-timer-actions.work-timer-actions-icons {
+  grid-area: actions; grid-template-columns: repeat(3,minmax(0,1fr)); width: 100%; min-width: 0; gap: 0.4rem; margin: 0;
+}
+:root[data-style] .home-premium-page .cockpit-timer-controls .work-timer-actions.work-timer-actions-icons > button {
+  width: 100%; min-width: 0; min-height: 46px; height: auto; gap: 0.35rem; padding: 0.5rem 0.35rem; flex-direction: column; font-size: 0.75rem;
+}
+:root[data-style] .home-premium-page .cockpit-timer-controls .timer-action-label { display: block; font-size: 0.75rem; white-space: normal; overflow-wrap: anywhere; }
+:root:not([data-style="premium"]) .home-premium-page .cockpit-quick-actions { grid-column: 1 / -1; }
+@media (max-width: 1050px) {
+  :root[data-style] .home-premium-page .cockpit-timer-controls:not([hidden]) {
+    grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "heading clock" "context clock" "status status" "actions actions" "warning warning"; gap: 0.45rem 0.6rem; padding: 0.7rem;
+  }
+}
+@media (max-width: 400px) {
+  :root[data-style] .home-premium-page .cockpit-timer-controls .timer-action-label { font-size: 0.7rem; }
+}
+
+/* Compact home toolbar: the two appearance choices remain available on demand. */
+:root[data-style] .home-premium-page .page-header-compact {
+  display: grid; grid-template-columns: minmax(0,1fr); align-items: center; gap: 0.6rem; padding: 0.8rem 1rem; overflow: visible;
+}
+:root[data-style] .home-premium-page .page-header-compact .page-header-copy { width: auto; max-width: none; gap: 0.25rem; min-width: 0; }
+:root[data-style] .home-premium-page .page-header-compact h1 { width: auto; max-width: none; margin: 0; text-align: left; font-size: clamp(1.45rem, 2.4vw, 2.15rem); line-height: 1.12; white-space: normal; }
+:root[data-style] .home-premium-page .header-brand-subtitle { color: var(--muted); font-size: 0.78rem; line-height: 1.35; margin: 0; }
+:root[data-style] .home-premium-page .page-header-compact .header-actions { display: grid; grid-template-columns: minmax(0,1fr) max-content max-content; align-items: center; gap: 0.6rem; width: 100%; min-width: 0; }
+:root[data-style] .home-premium-page .page-header-compact .header-control-group { padding: 0.35rem 0.1rem; min-height: 0; gap: 0.3rem; border: 0; box-shadow: none; background: transparent; align-content: center; }
+:root[data-style] .home-premium-page .page-header-compact .header-control-caption { letter-spacing: 0.08em; font-size: 0.65rem; }
+:root[data-style] .home-premium-page .page-header-compact .header-appearance-group { grid-template-columns: minmax(0,1fr); min-width: 0; align-self: end; }
+:root[data-style] .home-premium-page .page-header-compact .header-account-group { grid-column: auto; grid-template-columns: auto auto; justify-content: end; min-width: 0; }
+:root[data-style] .home-premium-page .page-header-compact .header-account-group .header-control-caption { justify-self: start; }
+:root[data-style] .home-premium-page .page-header-compact .header-account-group :is(.notifications-menu,.user-menu) { min-width: 0; max-width: 100%; }
+:root[data-style] .home-premium-page .page-header-compact .header-account-group :is(.notifications-trigger,.user-menu-trigger) { width: auto; min-height: 2.65rem; box-shadow: none; }
+:root[data-style] .home-premium-page .header-appearance-menu { position: relative; min-width: 0; }
+:root[data-style] .home-premium-page .header-appearance-menu[open] { z-index: 62; }
+:root[data-style] .home-premium-page .header-appearance-trigger { display: flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 2.65rem; padding: 0.45rem 0.7rem; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: var(--card-bg); cursor: pointer; list-style: none; font-size: 0.82rem; font-weight: 700; white-space: nowrap; }
+:root[data-style] .home-premium-page .header-appearance-trigger::-webkit-details-marker { display:none; }
+:root[data-style] .home-premium-page .header-appearance-trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+:root[data-style] .home-premium-page .header-appearance-menu[open] .header-appearance-caret { transform: rotate(180deg); }
+:root[data-style] .home-premium-page .header-appearance-panel { position: absolute; right: 0; top: calc(100% + 0.45rem); display: grid; width: min(19rem,calc(100vw - 3rem)); gap: 0.8rem; box-sizing: border-box; padding: 0.85rem; border: 1px solid var(--border); border-radius: 16px; background: var(--card-bg); color: var(--text); box-shadow: 0 16px 36px color-mix(in srgb,var(--shadow) 35%,transparent); }
+:root[data-style] .home-premium-page .header-appearance-menu:not([open]) .header-appearance-panel { display: none; }
+:root[data-style] .home-premium-page .header-appearance-panel .theme-picker { min-width: 0; }
+@media (min-width: 1200px) { :root[data-style] .home-premium-page .page-header-compact { grid-template-columns: minmax(12rem,max-content) minmax(0,1fr); gap: 1.1rem; } }
+@media (max-width: 700px) {
+  :root[data-style] .home-premium-page .page-header-compact { padding: 0.65rem 0.75rem; }
+  :root[data-style] .home-premium-page .page-header-compact .header-actions { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 0.4rem; }
+  :root[data-style] .home-premium-page .page-header-compact .header-client-group { grid-column: 1 / -1; }
+  :root[data-style] .home-premium-page .page-header-compact .header-account-group { grid-template-columns: auto minmax(0,1fr); }
+  :root[data-style] .home-premium-page .page-header-compact .header-account-group .header-control-caption { display: none; }
+  :root[data-style] .home-premium-page .page-header-compact .notifications-trigger-label { display: none; }
+  :root[data-style] .home-premium-page .page-header-compact .header-account-group .notifications-trigger { padding: 0.4rem; gap: 0.2rem; }
+  :root[data-style] .home-premium-page .page-header-compact .user-chip { max-width: 100%; min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+  :root[data-style] .home-premium-page .header-appearance-panel { right: auto; left: 0; }
+  :root[data-style] .home-premium-page .header-appearance-trigger { width: 100%; }
+}
+
+/* Planning: readable status key and the same visual language on both calendars. */
+:root[data-style] .home-premium-page .calendar-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; }
+:root[data-style] .home-premium-page .calendar-legend-item { padding: 0.25rem 0.48rem; gap: 0.35rem; font-size: 0.72rem; color: var(--text); box-shadow: none; line-height: 1.3; }
+.calendar-legend-swatch { display: inline-block; flex: 0 0 0.55rem; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--calendar-accent,#c4ccd7); border: 1px solid color-mix(in srgb,var(--text) 20%,transparent); }
+.calendar-legend-item.is-complete { --calendar-accent: #239b56; }
+.calendar-legend-item.is-partial { --calendar-accent: #e2a914; }
+.calendar-legend-item.is-missing { --calendar-accent: #d14b4b; }
+.calendar-legend-item.is-empty { --calendar-accent: #c4ccd7; }
+.calendar-legend-item.is-weekend { --calendar-accent: #20242d; }
+.calendar-legend-item.is-leave { --calendar-accent: #2d86de; }
+.calendar-legend-item.is-sick { --calendar-accent: #8b5bd6; }
+:root[data-style="retro"] .calendar-legend-item.is-complete { --calendar-accent:#59d5a0; }
+:root[data-style="retro"] .calendar-legend-item.is-partial { --calendar-accent:#ffd36b; }
+:root[data-style="retro"] .calendar-legend-item.is-missing { --calendar-accent:#ff7e91; }
+:root[data-style="retro"] .calendar-legend-item.is-weekend { --calendar-accent:#948fd0; }
+:root[data-style="retro"] .calendar-legend-item.is-leave { --calendar-accent:#68c9ff; }
+:root[data-style="retro"] .calendar-legend-item.is-sick { --calendar-accent:#d99aff; }
+:root[data-style] .home-premium-page .calendar-day-card { border-inline-start: 4px solid var(--calendar-accent,var(--border)); }
+:root[data-style] .home-premium-page .calendar-day-card.is-today { outline: 2px solid var(--primary); outline-offset: -2px; }
+:root[data-style] .home-premium-page .mobile-calendar-day.is-today::before { inset: 0.12rem; border: 2px solid var(--primary); border-radius: inherit; }
+:root[data-style] .home-premium-page .mobile-calendar-day { grid-template-rows: auto auto; align-content: center; justify-items: center; gap: 0.15rem; min-width: 0; min-height: 48px; padding: 0.2rem 0.1rem; }
+:root[data-style] .home-premium-page .mobile-calendar-day-status { font-variant-numeric: tabular-nums; min-height: 0.8rem; font-size: clamp(0.52rem,1.8vw,0.68rem); line-height: 1; font-weight: 700; white-space: nowrap; color: var(--text); }
+:root[data-style] .home-premium-page .mobile-calendar-day-indicator { right: 0.18rem; bottom: 0.18rem; width: 0.36rem; height: 0.36rem; background: var(--calendar-accent,var(--muted)); }
+:root[data-style] .home-premium-page .mobile-calendar-edit-actions { display: grid; grid-template-columns: minmax(0,1fr); margin: 0.2rem 0; }
+:root[data-style] .home-premium-page .mobile-calendar-edit-actions button { min-height: 44px; width: 100%; }
+@media (max-width: 1050px) { :root[data-style] .home-premium-page .calendar-legend { display: flex; } }
+
+/* Explicit totals and calculation help; values are still the server-defined totals. */
+:root[data-style] .home-premium-page .calendar-calculation-help { padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 12px; color: var(--text); background: var(--card-bg); font-size: .79rem; }
+:root[data-style] .home-premium-page .calendar-calculation-help summary { cursor: pointer; font-weight: 700; }
+:root[data-style] .home-premium-page .calendar-calculation-help p { margin: .55rem 0 0; line-height: 1.55; color: var(--muted); }
+:root[data-style] .home-premium-page .calendar-day-detail { display: block; font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; line-height: 1.35; }
+:root[data-style] .home-premium-page .mobile-calendar-totals { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8.6rem),1fr)); gap: .45rem; }
+:root[data-style] .home-premium-page .mobile-calendar-totals > div { display: grid; align-content: start; gap: .35rem; min-width: 0; padding: .65rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); }
+:root[data-style] .home-premium-page .mobile-calendar-totals span { font-size: .7rem; color: var(--muted); line-height: 1.3; }
+:root[data-style] .home-premium-page .mobile-calendar-totals strong { font-variant-numeric: tabular-nums; color: var(--text); font-size: 1.3rem; }
+
+/* Daily entry: clear manual shortcuts, compact optional note, and projected week. */
+
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-daybar { grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-manual-shortcuts { display:flex; flex-wrap:wrap; gap:.45rem; margin:0; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-manual-shortcuts button { min-height:44px; padding:.45rem .7rem; font-size:.82rem; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .timer-enabled:not(.timer-manual) .entry-manual-shortcuts { display:none; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-week-preview { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.25rem .75rem; align-items:center; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-live-summary .entry-week-preview { grid-column:1 / -1; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-week-preview small { grid-column:1 / -1; color:var(--muted); font-size:.75rem; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-week-preview strong { font-variant-numeric:tabular-nums; white-space:nowrap; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-comment-disclosure { min-width:0; padding:.35rem .65rem; border:1px solid var(--border); border-radius:12px; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-comment-trigger { cursor:pointer; padding:.45rem 0; color:var(--text); font-size:.85rem; font-weight:650; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-comment-trigger:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-comment-disclosure:not([open]) > .entry-comment-field { display:none; }
+:root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-comment-disclosure .entry-comment-header { margin-top:.4rem; }
+@media (max-width:620px) {
+  :root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-daybar { grid-template-columns:minmax(0,1fr); }
+  :root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-manual-shortcuts button { flex:1 1 9rem; }
+  :root[data-style] .home-premium-page .entry-card[data-entry-card] .entry-week-preview { grid-template-columns:minmax(0,1fr) auto; }
+}
+
+/* Phone navigation: a single visible page, accessible controls and all four totals. */
+@media (max-width: 700px) {
+  :root[data-style] .home-premium-page .mobile-premium-nav { grid-template-columns: repeat(5,minmax(0,1fr)); gap:.22rem; padding:.3rem; }
+  :root[data-style] .home-premium-page .mobile-premium-nav-button { min-width:0; min-height:48px; padding:.4rem .1rem; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; gap:.2rem; }
+  :root[data-style] .home-premium-page .mobile-premium-nav-label { font-size:.62rem; line-height:1.15; white-space:normal; overflow-wrap:normal; text-align:center; }
+  :root[data-style] .home-premium-page .cockpit-week-summary :is(.cockpit-stat-pill-month-overtime,.cockpit-stat-pill-period) { display:grid !important; }
+  :root[data-style] .home-premium-page .mobile-history-empty-card { display:block !important; }
+  :root[data-style] .home-premium-page .mobile-premium-shell .mobile-premium-view { box-sizing:border-box; }
+  :root[data-style] .home-premium-page .mobile-premium-view > * { box-sizing:border-box; min-width:0; max-width:100%; }
+}
+@media (min-width:701px) and (max-width:1050px) {
+  :root[data-style] .home-premium-page .settings-workspace.is-open:not([hidden]) { display:block; }
+  :root[data-style] .home-premium-page .settings-shell { grid-template-columns:minmax(10rem,13rem) minmax(0,1fr); gap:.7rem; }
+  :root[data-style] .home-premium-page .cockpit-week-summary .cockpit-stat-pill-period { display:grid !important; }
+}
+
+@media (max-width:700px) {
+  /* Do not leave inactive flex items in the track: the visible screen owns the entire viewport. */
+  html body.home-premium-page [data-mobile-track] { display:block !important; width:100% !important; }
+  html body.home-premium-page [data-mobile-track] > [data-mobile-view]:not(.is-active),
+  html body.home-premium-page [data-mobile-track] > [data-mobile-view][aria-hidden="true"] { display:none !important; }
+  html body.home-premium-page [data-mobile-track] > [data-mobile-view].is-active[aria-hidden="false"] { display:flex !important; flex-direction:column; width:100%; min-width:0; max-width:100%; }
+  html body.home-premium-page [data-mobile-nav] [data-mobile-nav-button] { min-height:48px !important; height:auto !important; max-height:none !important; }
+}
+.month-period-label, .entry-week-preview small { overflow-wrap:anywhere; }
+.calendar-day-filler small { display:block; font-size:.72rem; color:var(--muted); line-height:1.2; margin-top:.3rem; }
+
+/* Export menu: the selected period is explicit, and the menu stays inside the phone viewport. */
+.month-form [data-period-export-menu]:not([open]) .export-menu-panel { display:none !important; }
+.month-form [data-period-export-menu] .period-export-context { display:grid; gap:.3rem; padding:.65rem; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
+.month-form [data-period-export-menu] .period-export-context strong { color:var(--text); font-size:.84rem; }
+.month-form [data-period-export-menu] .period-export-context span { color:var(--muted); line-height:1.35; }
+.month-form [data-period-export-menu] summary:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+@media (max-width:700px) {
+  html body.home-premium-page .month-form [data-period-export-menu] { width:100%; min-width:0; }
+  html body.home-premium-page .month-form [data-period-export-menu] > summary { width:100%; min-height:44px !important; justify-content:center; box-sizing:border-box; }
+  html body.home-premium-page .month-form [data-period-export-menu] .export-menu-panel { position:static; width:100%; max-width:100%; box-sizing:border-box; margin-top:.4rem; box-shadow:none; }
+  html body.home-premium-page .month-form [data-period-export-menu] .export-menu-panel a { min-height:44px; box-sizing:border-box; }
+}
+
+/* Archive workspace: lookup first, account maintenance separately. */
+html body.home-premium-page [data-archived-clients-card] .archive-count-badge { display:inline-grid; place-items:center; min-width:1.75rem; min-height:1.75rem; padding:.15rem .4rem; border:1px solid var(--border); border-radius:999px; font-size:.8rem; vertical-align:middle; background:var(--card-bg); }
+html body.home-premium-page .archive-intro,.archive-search-count,.archive-export-hint { color:var(--muted); font-size:.8rem; line-height:1.4; margin:.35rem 0; }
+html body.home-premium-page .archive-client-metrics { display:flex; flex-wrap:wrap; gap:.4rem; margin:.45rem 0; }
+html body.home-premium-page .archive-client-metrics span { display:flex; gap:.3rem; align-items:center; border:1px solid var(--border); border-radius:10px; padding:.3rem .55rem; background:var(--card-bg); font-size:.8rem; }
+html body.home-premium-page .archive-client-metrics strong { font-variant-numeric:tabular-nums; color:var(--text); }
+html body.home-premium-page .archive-history-primary { background:var(--primary); color:var(--on-primary, #fff); border:1px solid var(--primary); }
+html body.home-premium-page .archive-history-toolbar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:end; margin:.5rem 0; }
+html body.home-premium-page .archive-history-toolbar .field { flex:1 1 14rem; min-width:0; }
+html body.home-premium-page .archive-history-toolbar [data-archive-history-count] { padding:.55rem .65rem; background:var(--card-bg); border:1px solid var(--border); border-radius:10px; font-size:.85rem; font-weight:650; margin:0; }
+html body.home-premium-page .archived-history tr[hidden],html body.home-premium-page .archived-client-item[hidden],html body.home-premium-page [data-archive-empty-history][hidden] { display:none !important; }
+html body.home-premium-page .archive-management { position:relative; }
+html body.home-premium-page .archive-management:not([open]) .archive-management-panel { display:none !important; }
+html body.home-premium-page .archive-management-panel { margin-top:.4rem; padding:.4rem; border:1px solid var(--border); border-radius:12px; }
+html body.home-premium-page .archive-backup-disclosure { border:1px solid var(--border); border-radius:16px; background:var(--card-bg); padding:.75rem; margin:1rem 0; }
+html body.home-premium-page .archive-backup-disclosure > summary { cursor:pointer; padding:.5rem; }
+html body.home-premium-page .archive-backup-disclosure > summary > span { display:block; font-size:.78rem; color:var(--muted); padding-top:.35rem; }
+html body.home-premium-page .archive-backup-disclosure:not([open]) > .account-backup { display:none !important; }
+html body.home-premium-page .archive-backup-disclosure > .account-backup { margin:.5rem 0 0; box-shadow:none; }
+html body.home-premium-page .archived-client-actions .export-menu:not([open]) .export-menu-panel { display:none !important; }
+html body.home-premium-page .archive-management > summary:focus-visible,html body.home-premium-page .archive-backup-disclosure > summary:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+@media (max-width:700px) {
+  html body.home-premium-page .archived-client-summary { display:grid !important; grid-template-columns:minmax(0,1fr); gap:.5rem; }
+  html body.home-premium-page .archived-client-actions { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem; width:100%; min-width:0; }
+  html body.home-premium-page .archived-client-actions > :is(button,details,form) { min-width:0; width:100%; }
+  html body.home-premium-page .archived-client-actions :is(button,summary) { min-height:44px !important; width:100%; box-sizing:border-box; justify-content:center; white-space:normal; }
+  html body.home-premium-page .archive-history-toolbar { align-items:stretch; }
+  html body.home-premium-page .archive-history-toolbar [data-archive-history-count] { flex:1 1 100%; }
+  html body.home-premium-page .archive-management-panel { position:static; }
+  html body.home-premium-page .archived-history .table-wrapper { overflow-x:auto; max-width:100%; }
+}
+
+/* Telework is its own turquoise category; the text keeps the target status explicit. */
+html body.home-premium-page :is(.calendar-legend-item,.calendar-day-card,.mobile-calendar-day,.cockpit-week-day).is-remote { --calendar-accent:#15959c; }
+html[data-style="retro"] body.home-premium-page :is(.calendar-legend-item,.calendar-day-card,.mobile-calendar-day,.cockpit-week-day).is-remote,
+html[data-theme="dark"] body.home-premium-page :is(.calendar-legend-item,.calendar-day-card,.mobile-calendar-day,.cockpit-week-day).is-remote { --calendar-accent:#40d4cf; }
+html body.home-premium-page .calendar-day-card.is-remote { border-left:3px solid var(--calendar-accent); }
+html body.home-premium-page .cockpit-week-day.is-remote { border-color:var(--calendar-accent); box-shadow:inset 0 3px 0 var(--calendar-accent); }
+html body.home-premium-page .mobile-calendar-day-number .mobile-remote-badge { display:inline-block; margin-left:.15rem; color:var(--calendar-accent); font-size:.55rem; font-weight:800; line-height:1; vertical-align:middle; }
+
+/* A CSS dot, not a green emoji: visible in every theme. */
+html body .calendar-day-state .calendar-remote-dot { display:inline-block; flex:0 0 .76rem; width:.76rem; height:.76rem; border-radius:50%; background:#15959c; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+html body .calendar-day-card.is-remote { --calendar-accent:#15959c; border-inline-start:4px solid #15959c !important; }
+html body .calendar-day-card.is-remote .calendar-day-state { color:#087a80; }
+html[data-theme="dark"] body .calendar-day-card.is-remote .calendar-day-state, html[data-style="retro"] body .calendar-day-card.is-remote .calendar-day-state { color:#40d4cf; }
+
+/* Persistent settings save feedback, available in each visible section. */
+.settings-save-status { margin:.3rem 0 .8rem; font-size:.8rem; font-weight:650; color:var(--muted); }
+.settings-save-status[data-state="saved"] { color:#16834f; }
+.settings-save-status[data-state="dirty"], .settings-save-status[data-state="saving"] { color:var(--text); }
+.settings-save-status[data-state="error"] { color:var(--danger,#b14343); }
+.settings-goal-note { display:block; font-size:.75rem; color:var(--muted); margin-top:.3rem; }
+html[data-theme="dark"] .settings-save-status[data-state="saved"], html[data-style="retro"] .settings-save-status[data-state="saved"] { color:#55d49b; }
+
+/* Settings: shared, compact visual hierarchy, respecting every selected theme. */
+html[data-style] body.home-premium-page .settings-workspace {max-width:1280px;margin:1rem auto 1.4rem;padding:clamp(.65rem,1.4vw,1.3rem);}
+html[data-style] body.home-premium-page .settings-shell {gap:clamp(.8rem,1.5vw,1.4rem);align-items:start;}
+html[data-style] body.home-premium-page .settings-sidebar {min-width:0;padding:clamp(.6rem,1vw,.95rem);border:1px solid var(--border);border-radius:var(--radius-card,18px);background:var(--card-bg);gap:.65rem;}
+html[data-style] body.home-premium-page .settings-sidebar-head {padding:0 .25rem .4rem;}
+html[data-style] body.home-premium-page .settings-sidebar-head h2 {font-size:clamp(1.05rem,1.5vw,1.35rem);margin:.25rem 0;}
+html[data-style] body.home-premium-page .settings-sidebar-head p {font-size:.77rem;line-height:1.45;margin:.25rem 0;color:var(--muted);}
+html[data-style] body.home-premium-page .settings-nav-item {min-height:44px;border:1px solid transparent;box-shadow:none;padding:.55rem .65rem;background:transparent;align-items:center;}
+html[data-style] body.home-premium-page .settings-nav-item.is-active {border-color:color-mix(in srgb,var(--primary) 36%,var(--border));background:color-mix(in srgb,var(--primary) 11%,var(--card-bg));box-shadow:inset 3px 0 0 var(--primary);}
+html[data-style] body.home-premium-page .settings-nav-item:hover {background:color-mix(in srgb,var(--primary) 7%,var(--card-bg));}
+html[data-style] body.home-premium-page .settings-nav-copy span {font-size:.73rem;line-height:1.35;color:var(--muted);}
+html[data-style] body.home-premium-page .settings-content {min-width:0;gap:.8rem;}
+html[data-style] body.home-premium-page .settings-content-head {padding:.6rem .15rem;gap:.75rem;align-items:center;flex-wrap:wrap;}
+html[data-style] body.home-premium-page .settings-content-head h2 {font-size:clamp(1.2rem,2vw,1.7rem);margin:.15rem 0;}
+html[data-style] body.home-premium-page .settings-v2-panel:not([hidden]),html[data-style] body.home-premium-page .settings-mobile-section:not([hidden]) {padding:clamp(.9rem,2vw,1.5rem);border:1px solid var(--border);border-radius:var(--radius-card,18px);background:var(--card-bg);box-shadow:none;min-width:0;gap:.85rem;}
+html[data-style] body.home-premium-page .settings-v2-panel .settings-panel-head {margin:0;padding-bottom:.6rem;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);}
+html[data-style] body.home-premium-page .settings-v2-panel h3,html[data-style] body.home-premium-page .settings-mobile-section h3 {font-size:clamp(1.13rem,1.6vw,1.5rem);margin:.1rem 0;color:var(--text);}
+html[data-style] body.home-premium-page .settings-v2-panel :is(.settings-grid,.settings-toggle-grid,.settings-info-list,.settings-help-grid),html[data-style] body.home-premium-page .settings-mobile-section :is(.settings-mobile-stack,.settings-help-grid) {gap:.8rem;min-width:0;}
+html[data-style] body.home-premium-page :is(.settings-v2-panel,.settings-mobile-section) .form-field {min-width:0;}
+html[data-style] body.home-premium-page :is(.settings-v2-panel,.settings-mobile-section) .form-input,html[data-style] body.home-premium-page :is(.settings-v2-panel,.settings-mobile-section) .form-select {min-height:44px;width:100%;max-width:100%;}
+html[data-style] body.home-premium-page :is(.settings-v2-panel,.settings-mobile-section) .settings-save-status {display:inline-flex;justify-self:start;align-items:center;width:fit-content;max-width:100%;font-size:.75rem;margin:.1rem 0 .45rem;padding:.28rem .65rem;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--card-bg-2,var(--card-bg)) 84%,transparent);line-height:1.35;}
+html[data-style] body.home-premium-page .settings-save-status[data-state="saved"] {border-color:#239b56;background:color-mix(in srgb,#239b56 10%,var(--card-bg));color:var(--text);}
+html[data-style] body.home-premium-page .settings-save-status[data-state="dirty"],html[data-style] body.home-premium-page .settings-save-status[data-state="saving"] {border-color:var(--primary);color:var(--text);}
+html[data-style] body.home-premium-page .settings-save-status[data-state="error"] {border-color:#c64e4e;color:var(--text);}
+html[data-style] body.home-premium-page .settings-goal-hero {background:color-mix(in srgb,var(--primary) 8%,var(--card-bg));border:1px solid color-mix(in srgb,var(--primary) 25%,var(--border));padding:1rem;border-radius:var(--radius-card,16px);}
+html[data-style] body.home-premium-page .settings-help-card {padding:.85rem;border:1px solid var(--border);background:color-mix(in srgb,var(--card-bg-2,var(--card-bg)) 72%,var(--card-bg));border-radius:var(--radius-card,15px);line-height:1.45;}
+html[data-style] body.home-premium-page .settings-help-card strong {font-size:.92rem;color:var(--text);}
+html[data-style] body.home-premium-page .settings-help-card span {font-size:.83rem;color:var(--muted);}
+html[data-style] body.home-premium-page .settings-help-card[hidden],html[data-style] body.home-premium-page [data-settings-help-empty][hidden] {display:none!important;}
+@media (min-width:701px){html[data-style] body.home-premium-page .settings-shell {grid-template-columns:minmax(180px,235px) minmax(0,1fr);}}
+@media (max-width:700px){html[data-style] body.home-premium-page .settings-mobile-card {padding:.65rem;gap:.75rem;}html[data-style] body.home-premium-page .settings-mobile-nav {grid-template-columns:repeat(3,minmax(0,1fr));gap:.38rem;}html[data-style] body.home-premium-page .settings-mobile-chip {min-height:48px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:.35rem .2rem;overflow-wrap:anywhere;line-height:1.15;font-size:clamp(.63rem,2.1vw,.76rem);gap:.2rem;border:1px solid var(--border);box-shadow:none;}html[data-style] body.home-premium-page .settings-mobile-chip.is-active {box-shadow:inset 0 -3px 0 var(--primary);border-color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,var(--card-bg));}html[data-style] body.home-premium-page .settings-mobile-section {padding:.9rem;gap:.65rem;}html[data-style] body.home-premium-page .settings-mobile-section .settings-panel-actions button {width:100%;min-height:46px;}html[data-style] body.home-premium-page .settings-mobile-section > p:not(.settings-save-status) {font-size:.83rem;margin:.1rem 0;color:var(--muted);}}
+
+@media (max-width:700px){html[data-style] body.home-premium-page .settings-mobile-chip > span:last-child {font-size:clamp(.65rem,2.1vw,.78rem)!important;line-height:1.15;overflow-wrap:normal;word-break:normal;white-space:normal;text-align:center;} }

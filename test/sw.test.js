@@ -11,7 +11,7 @@ const {
 const APP_ORIGIN = "https://hours.example";
 
 test("service worker precache list contains only explicit static assets", () => {
-  assert.equal(STATIC_CACHE_NAME, "hours-static-v38");
+  assert.equal(STATIC_CACHE_NAME, "hours-static-v39");
   assert.deepEqual(STATIC_ASSETS, [
     "/manifest.json",
     "/style.css",
@@ -27,6 +27,7 @@ test("service worker precache list contains only explicit static assets", () => 
     "/toast-center.js",
     "/entry-draft-store.js",
     "/day-types.js",
+  "/work-goals.js",
     "/half-day-fields.js",
     "/work-timer.js",
     "/notification-center.js",

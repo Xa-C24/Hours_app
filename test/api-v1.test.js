@@ -83,7 +83,7 @@ async function withApiServer(run) {
     id: dbModulePath,
     filename: dbModulePath,
     loaded: true,
-    exports: buildMockDb(),
+    exports: { getUserRole: async () => 1, ...buildMockDb() },
   };
 
   const { app } = require(serverModulePath);

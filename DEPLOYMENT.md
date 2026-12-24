@@ -9,7 +9,7 @@ This project runs locally with SQLite and can be deployed to Render Free with Po
 - Database in local fallback mode: SQLite via `better-sqlite3`
 - Default local database path: `./data/hours.db`
 - Render start command: `npm start`
-- Render build command: `npm install`
+- Render build command: `npm ci --omit=dev`
 
 ## Environment variables
 
@@ -55,7 +55,7 @@ git push -u origin main
 3. Connect the GitHub repository.
 4. Confirm these settings:
    - Runtime: `Node`
-   - Build Command: `npm install`
+   - Build Command: `npm ci --omit=dev`
    - Start Command: `npm start`
    - Health Check Path: `/healthz`
    - Instance Type: `Free`
@@ -114,7 +114,8 @@ Official Supabase docs:
 Local behavior remains unchanged:
 
 - if `DATABASE_URL` is set, the app uses PostgreSQL
-- if `DATABASE_URL` is not set, the app uses SQLite with `DB_PATH`
+- if `DATABASE_URL` is not set outside production, the app uses SQLite with `DB_PATH`
+- with `NODE_ENV=production`, startup refuses to run without `DATABASE_URL`; it never falls back to ephemeral SQLite
 - the `data` directory is created automatically if missing
 - the database file is created automatically on first start
 
@@ -139,6 +140,8 @@ The repository currently includes:
 - server-side timer persistence
 - PostgreSQL schema migration v2, including shared, hashed authentication rate-limit buckets
 - web-session tokens hashed in the database, with compatibility for existing plaintext session rows
+
+Use the [production readiness checklist](docs/production-readiness.md) to record the evidence for each gate.
 
 Before a public launch:
 

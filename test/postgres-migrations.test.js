@@ -6,8 +6,8 @@ const { createDatabaseInitializer } = require("../services/database-initializer"
 const { postgresPoolOptions } = require("../services/postgres-connection-options");
 const { SCHEMA_VERSION, applyPostgresMigrations } = require("../scripts/migrate-postgres-schema");
 
-function migrationPool({ failOn = "" } = {}) {
-  let applied = false;
+function migrationPool({ failOn = "", versions = [] } = {}) {
+  const applied = new Set(versions);
   const calls = [];
   let released = 0;
   return {
@@ -18,8 +18,8 @@ function migrationPool({ failOn = "" } = {}) {
         async query(sql, params) {
           calls.push({ sql, params });
           if (failOn && sql.includes(failOn)) throw new Error("synthetic failure");
-          if (sql.startsWith("SELECT version FROM hours_schema_migrations")) return { rows: applied ? [{ version: SCHEMA_VERSION }] : [] };
-          if (sql.startsWith("INSERT INTO hours_schema_migrations")) applied = true;
+          if (sql.startsWith("SELECT version FROM hours_schema_migrations")) return { rows: applied.has(params[0]) ? [{ version: params[0] }] : [] };
+          if (sql.startsWith("INSERT INTO hours_schema_migrations")) applied.add(params[0]);
           return { rows: [], rowCount: 1 };
         },
         release() { released++; },
@@ -60,6 +60,16 @@ test("explicit schema migration installs the M01 schema once and is non-destruct
   assert.deepEqual(await applyPostgresMigrations(pool), { applied: false, version: SCHEMA_VERSION });
   assert.equal(pool.calls.length, callCount + 5, "replay checks the ledger and commits without reapplying DDL");
   assert.equal(pool.released, 2);
+});
+
+test("v3 upgrades a v2 database without rebuilding or promoting existing accounts", async () => {
+  const pool = migrationPool({ versions: [2] });
+  assert.deepEqual(await applyPostgresMigrations(pool), { applied: true, version: 3 });
+  const sql = pool.calls.map(call => call.sql).join(" ");
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS role SMALLINT NOT NULL DEFAULT 1/);
+  assert.match(sql, /CHECK \(role IN \(1, 2\)\)/);
+  assert.doesNotMatch(sql, /CREATE TABLE IF NOT EXISTS users|UPDATE users SET role/);
+  assert.deepEqual(pool.calls.filter(c=>c.sql.startsWith("INSERT INTO hours_schema_migrations")).map(c=>c.params), [[3, "user-account-roles"]]);
 });
 
 test("failed schema migration rolls back and releases its connection", async () => {

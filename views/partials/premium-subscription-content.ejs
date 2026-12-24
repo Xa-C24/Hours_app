@@ -1,3 +1,21 @@
+<% if (typeof accountRole !== "undefined" && accountRole === "admin") { %>
+  <div class="premium-billing-notice" role="status">
+    <div><strong>Compte administrateur</strong><span>Premium inclus gratuitement, sans abonnement.</span></div>
+  </div>
+<% } else if (typeof stripeTestEnabled !== "undefined" && stripeTestEnabled) { %>
+  <div class="premium-billing-notice" role="status">
+    <div><strong>Stripe en mode test</strong><span>Aucun paiement r&eacute;el.</span></div>
+  </div>
+  <% if (premiumFeaturesAvailable) { %>
+    <p>Votre abonnement de test est actif.</p>
+  <% } else { %>
+    <p>Premium : <strong><%= premiumOffer.monthlyPrice %> par mois</strong>, sans p&eacute;riode d&rsquo;essai.</p>
+    <form method="post" action="/billing/test/checkout">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <button type="submit" class="premium-subscribe-button">Tester l&rsquo;abonnement</button>
+    </form>
+  <% } %>
+<% } else { %>
 <div class="premium-subscription-content">
   <div class="premium-billing-notice" role="status">
     <span class="premium-billing-notice-icon" aria-hidden="true">i</span>
@@ -50,3 +68,5 @@
     </ul>
   </details>
 </div>
+
+<% } %>

@@ -92,6 +92,7 @@
         state = payload.state;
         version = payload.version;
         serverOffset = payload.serverNow - Date.now();
+        if (!ready && !state && !legacy) manual(true);
         ready = true;
       }
       if (!response.ok) {
@@ -111,7 +112,9 @@
   }
   function manual(show) {
     form.classList.toggle("timer-manual", show);
-    panel.querySelector("[data-timer-manual]").setAttribute("aria-expanded", String(show));
+    const manualButton = panel.querySelector("[data-timer-manual]");
+    manualButton.setAttribute("aria-expanded", String(show));
+    manualButton.textContent = show ? "Masquer les horaires" : "Saisie manuelle";
   }
   function render() {
     const supported = window.hoursDayTypes.workedFraction(field("dayType").value) === 1;

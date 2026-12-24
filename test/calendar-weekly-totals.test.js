@@ -231,6 +231,7 @@ test("getMonthData keeps business totals on pay-period entries and extends calen
     filename: dbModulePath,
     loaded: true,
     exports: {
+      async getUserRole() { return 1; },
       async getPayPeriodSalary() {
         return null;
       },

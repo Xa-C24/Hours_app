@@ -16,6 +16,7 @@ async function review(entries, options = {}) {
     getClientSelection: async () => ({ clients: [{ id: 1 }], selectedClient: { id: 1 } }),
     getArchivedClientHistory: async () => [],
     getMonthData: async () => ({ entries, salaryAmountCents: null }),
+    getDashboardWeekEntries: async () => entries,
     workEntryFingerprint,
     formatDate: () => "2026-10-20",
     isValidDate: value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value),

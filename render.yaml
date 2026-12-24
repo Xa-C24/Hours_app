@@ -3,7 +3,7 @@ services:
     name: app-hours
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeployTrigger: commit

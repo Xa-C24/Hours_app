@@ -36,11 +36,19 @@ async function applyPostgresMigrations(pool, options = {}) {
       transactionOpen = false;
       return { applied: false, version: SCHEMA_VERSION };
     }
-    const schemaSql = options.schemaSql ?? fs.readFileSync(options.schemaFile || SCHEMA_FILE, "utf8");
-    await client.query(schemaSql);
-    for (const statement of REQUIRED_UPGRADES) await client.query(statement);
-    for (const statement of OWNER_CONSTRAINTS) await client.query(statement);
-    await client.query("INSERT INTO hours_schema_migrations (version,name) VALUES ($1,$2)", [SCHEMA_VERSION, "shared-auth-rate-limit-buckets"]);
+    const baseVersion = 2;
+    const base = await client.query("SELECT version FROM hours_schema_migrations WHERE version = $1", [baseVersion]);
+    if (!base.rows.length) {
+      const schemaSql = options.schemaSql ?? fs.readFileSync(options.schemaFile || SCHEMA_FILE, "utf8");
+      await client.query(schemaSql);
+      for (const statement of REQUIRED_UPGRADES) await client.query(statement);
+      for (const statement of OWNER_CONSTRAINTS) await client.query(statement);
+      await client.query("INSERT INTO hours_schema_migrations (version,name) VALUES ($1,$2)", [baseVersion, "shared-auth-rate-limit-buckets"]);
+    }
+    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS role SMALLINT NOT NULL DEFAULT 1");
+    await client.query("ALTER TABLE users ALTER COLUMN role SET DEFAULT 1, ALTER COLUMN role SET NOT NULL");
+    await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_role_check' AND conrelid='users'::regclass) THEN ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN (1, 2)); END IF; END $$");
+    await client.query("INSERT INTO hours_schema_migrations (version,name) VALUES ($1,$2)", [SCHEMA_VERSION, "user-account-roles"]);
     await client.query("COMMIT");
     transactionOpen = false;
     return { applied: true, version: SCHEMA_VERSION };

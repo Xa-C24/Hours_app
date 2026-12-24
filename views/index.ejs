@@ -103,7 +103,7 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="/style.css?v=hours-premium-v4-13-20261202" />
+    <link rel="stylesheet" href="/style.css?v=hours-premium-v4-13-20261202&amp;dashboard=20261224-settings-polish2" />
     <link rel="stylesheet" href="/liquid-luxury.css?v=liquid-luxury-1" />
     <style>
       html[data-restoring-scroll="true"] body {
@@ -571,7 +571,8 @@
 	      const _userSettings = userSettings && typeof userSettings === "object" ? userSettings : {};
 	      const _settingsDailyGoalMinutes = Number(_userSettings.dailyGoal || 0);
 	      const _settingsDailyGoalHHMM = `${String(Math.floor(Math.max(0, _settingsDailyGoalMinutes) / 60)).padStart(2, "0")}:${String(Math.max(0, _settingsDailyGoalMinutes) % 60).padStart(2, "0")}`;
-	      const _settingsWeeklyGoalMinutes = Math.max(0, Number(_userSettings.weeklyGoal || (_settingsDailyGoalMinutes * 5)));
+	      const _settingsWorkingDayCount = new Set(Array.isArray(_userSettings.workingDays) ? _userSettings.workingDays : [1,2,3,4,5]).size;
+          const _settingsWeeklyGoalMinutes = Math.max(0, _settingsDailyGoalMinutes * _settingsWorkingDayCount);
 	      const _settingsWeeklyGoalHHMM = `${String(Math.floor(_settingsWeeklyGoalMinutes / 60)).padStart(2, "0")}:${String(_settingsWeeklyGoalMinutes % 60).padStart(2, "0")}`;
 	      const _settingsWeeklyGoalHours = String(Math.round((_settingsWeeklyGoalMinutes / 60) * 100) / 100);
 	      const _settingsMonthlyGoalHours = Math.round((_settingsDailyGoalMinutes * 20) / 60);
@@ -593,7 +594,7 @@
       ];
       const _settingsSecondarySections = [
         { key: "help", icon: "?", label: "Aide" },
-        { key: "about", icon: "i", label: "Version 0.9" },
+        { key: "about", icon: "i", label: "À propos" },
       ];
 	      const _settingsGoalCards = [
 	        { label: "Journalier", value: _settingsDailyGoalHHMM.replace(":", " h "), meta: "Repère piloté par la préférence active" },
@@ -613,7 +614,8 @@
         "Roadmap",
         "Support",
       ];
-      const _settingsPaletteItems = _settingsSections.map((section) => ({
+      const _settingsMobileSections = [..._settingsSections, ..._settingsSecondarySections.map(section => ({ ...section, description: section.key === "help" ? "Réponses aux questions courantes." : "Informations sur Hours App." }))];
+      const _settingsPaletteItems = _settingsMobileSections.map((section) => ({
         key: section.key,
         icon: section.icon,
         label: section.label,
@@ -622,10 +624,11 @@
       }));
     %>
     <main class="container">
-      <div class="between-sections-spacer" aria-hidden="true"></div>
-      <header class="page-header page-header-premium">
+      <div class="between-sections-spacer home-header-spacer" aria-hidden="true"></div>
+      <header class="page-header page-header-premium page-header-compact">
         <div class="page-header-copy">
-          <h1>Suivi mensuel des heures de travail et de ta mère</h1>
+          <h1>Hours App</h1>
+          <p class="header-brand-subtitle">Suivi des heures de travail</p>
         </div>
         <div class="header-actions">
           <section class="header-control-group header-client-group" aria-label="Client actif">
@@ -684,10 +687,12 @@
             </form>
           </section>
           <section class="header-control-group header-appearance-group" aria-label="Personnalisation visuelle">
-            <p class="header-control-caption">Apparence</p>
+            <details class="header-appearance-menu" data-header-appearance-menu>
+              <summary class="header-appearance-trigger"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.7a2 2 0 0 0 1.4-3.4 1.4 1.4 0 0 1 1-2.4H18a3 3 0 0 0 3-3C21 7 17 3 12 3Z"/><path d="M7 10h.01M10 6h.01M15 7h.01M18 11h.01" stroke-width="2.5"/></svg><span>Apparence</span><span class="header-appearance-caret" aria-hidden="true">▾</span></summary>
+              <div class="header-appearance-panel">
 	          <div class="theme-picker">
 	            <label for="themeSelectApp">Theme</label>
-	            <select id="themeSelectApp" data-theme-selector data-setting-key="theme" data-setting-key="theme">
+	            <select id="themeSelectApp" data-theme-selector data-setting-key="theme">
               <option value="light">Ivoire</option>
               <option value="dark">Nuit graphite</option>
               <option value="deep-ocean-blue">Bleu minuit</option>
@@ -708,6 +713,8 @@
 	              <option value="retro">SEGA</option><option value="medieval">Moyen Âge</option><option value="liquid-luxury">Liquid Luxury</option>
 	            </select>
             </div>
+              </div>
+            </details>
           </section>
           <section class="header-control-group header-account-group" aria-label="Notifications et compte">
             <p class="header-control-caption">Mon espace</p>
@@ -749,13 +756,13 @@
                   </span>
                 </div>
                 <div class="user-menu-actions">
+	                <button type="button" class="button-link button-neutral user-menu-link" data-open-settings-workspace data-settings-target="profile" data-ripple>
+                    <span class="user-menu-action-icon" aria-hidden="true">⚙</span>
+                    <span><strong>Param&egrave;tres</strong><small>Profil, travail et notifications</small></span>
+	                </button>
 	                <button type="button" class="button-link button-neutral user-menu-link" data-open-settings-workspace data-settings-target="subscription" data-ripple>
 	                  <span class="user-menu-premium-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m4 18 2-11 5 5 4-7 5 13H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M5 21h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
 	                  <span><strong>Mon abonnement</strong><small>Offre Hours App Premium</small></span>
-	                </button>
-	                <button type="button" class="button-link button-neutral user-menu-link" data-open-settings-workspace data-settings-target="profile" data-ripple>
-                    <span class="user-menu-action-icon" aria-hidden="true">⚙</span>
-                    <span><strong>Param&egrave;tres</strong><small>Profil et pr&eacute;f&eacute;rences</small></span>
 	                </button>
 	                <button type="button" class="button-link button-neutral user-menu-link" data-open-settings-workspace data-settings-target="help" data-ripple>
                     <span class="user-menu-action-icon" aria-hidden="true">?</span>
@@ -763,7 +770,7 @@
 	                </button>
 	                <button type="button" class="button-link button-neutral user-menu-link" data-open-command-palette data-ripple>
                     <span class="user-menu-action-icon" aria-hidden="true">⌘</span>
-                    <span><strong>Actions rapides</strong><small>Rechercher une commande</small></span>
+                    <span><strong>Accès rapide</strong><small>Rechercher un réglage</small></span>
 	                </button>
                 </div>
 	              <form action="/logout" method="post" class="logout-form user-menu-logout">
@@ -788,8 +795,8 @@
 		          <aside class="settings-sidebar">
 		            <div class="settings-sidebar-head">
 		              <span class="section-eyebrow">⚙️ Paramètres</span>
-		              <h2>Centre des paramètres</h2>
-		              <p>Réglages essentiels du profil, du rythme de travail et des exports.</p>
+		              <h2>Paramètres</h2>
+		              <p>Profil, rythme de travail et préférences.</p>
 		            </div>
 	            <nav class="settings-nav" aria-label="Navigation paramètres">
 	              <% _settingsSections.forEach((section, index) => { %>
@@ -820,12 +827,12 @@
 	          <div class="settings-content">
 		            <header class="settings-content-head">
 		              <div>
-		                <span class="section-eyebrow">Personal Workspace</span>
-		                <h2>Réglages du workspace</h2>
+		                <span class="section-eyebrow">Mon espace</span>
+		                <h2>Mes préférences</h2>
 		              </div>
 	              <div class="settings-head-actions">
-	                <button type="button" class="button-link button-neutral" data-open-command-palette data-ripple>⌘K Command Palette</button>
-	                <button type="button" class="button-link button-neutral" data-close-settings-workspace data-ripple>Fermer</button>
+	                <button type="button" class="button-link button-neutral" data-open-command-palette data-ripple>Rechercher un réglage</button>
+	                <button type="button" class="button-link button-neutral" data-close-settings-workspace data-ripple>Retour</button>
 	              </div>
 	            </header>
 
@@ -849,8 +856,8 @@
 
 	            <section class="settings-panel settings-v2-panel" data-settings-section="goals" hidden>
 	              <div class="settings-panel-head"><div><span class="section-eyebrow">Objectifs</span><h3>Votre repère de travail</h3></div></div>
-	              <div class="settings-goal-hero"><span>Objectif journalier</span><strong><%= _settingsDailyGoalHHMM %></strong><small>Utilisé pour les indicateurs et les rappels de l'application.</small></div>
-	              <div class="settings-grid"><div class="form-field"><label class="form-label" for="settingsDailyGoalV2">Durée cible quotidienne</label><input class="form-input" id="settingsDailyGoalV2" type="time" step="60" value="<%= _settingsDailyGoalHHMM %>" data-setting-key="dailyGoal" /></div><div class="form-field"><label class="form-label" for="settingsWeeklyGoalV2">Durée hebdomadaire (heures)</label><input class="form-input" id="settingsWeeklyGoalV2" type="number" min="1" max="168" step="0.25" value="<%= _settingsWeeklyGoalHours %>" data-setting-key="weeklyGoal" data-setting-unit="hours" /></div></div>
+	              <div class="settings-goal-hero"><span>Objectif journalier</span><strong data-settings-daily-goal-display><%= _settingsDailyGoalHHMM %></strong><small>Utilisé pour les indicateurs et les rappels de l'application.</small></div>
+	              <div class="settings-grid"><div class="form-field"><label class="form-label" for="settingsDailyGoalV2">Durée cible quotidienne</label><input class="form-input" id="settingsDailyGoalV2" type="time" step="60" value="<%= _settingsDailyGoalHHMM %>" data-setting-key="dailyGoal" /></div><div class="form-field"><label class="form-label" for="settingsWeeklyGoalV2">Durée cible hebdomadaire</label><input class="form-input" id="settingsWeeklyGoalV2" type="number" min="0" max="168" step="any" value="<%= _settingsWeeklyGoalHours %>" data-setting-key="weeklyGoal" data-setting-unit="hours" /><small class="settings-goal-note" data-settings-weekly-goal-note>Calculé sur les <%= _settingsWorkingDayCount %> jours de travail sélectionnés.</small></div></div>
 	            </section>
 
 	            <section class="settings-panel settings-v2-panel" data-settings-section="appearance" hidden>
@@ -876,13 +883,13 @@
 	            </section>
 
 	            <section class="settings-panel settings-v2-panel" data-settings-section="account" hidden>
-<p><a class="button-link button-neutral" href="/?backup=1">Sauvegarder ou restaurer mon compte</a></p>
+
 	              <div class="settings-panel-head"><div><span class="section-eyebrow">Compte & données</span><h3>Votre session locale</h3></div></div>
 	              <div class="settings-info-list"><article class="settings-info-item"><strong>Compte actif</strong><span><%= _userSettings.profileName || authUser || "Utilisateur" %></span></article><article class="settings-info-item"><strong>Session</strong><span>Session locale active sur ce navigateur.</span></article></div>
-	              <div class="settings-note"><strong>Préférences</strong><span>Réinitialisez uniquement les réglages enregistrés dans votre espace.</span></div><div class="settings-panel-actions"><button type="button" class="button-link button-neutral" data-settings-reset data-ripple>Réinitialiser les préférences</button></div>
+	              <div class="settings-note"><strong>Sauvegarde du compte</strong><span>Exportez vos journées, clients et préférences, ou restaurez une sauvegarde.</span><p><a class="button-link button-neutral" href="/?backup=1">Sauvegarder ou restaurer mon compte</a></p></div><div class="settings-note"><strong>Préférences</strong><span>Réinitialisez uniquement les réglages. Vos journées et clients sont conservés.</span></div><div class="settings-panel-actions"><button type="button" class="button-link button-neutral" data-settings-reset data-ripple>Réinitialiser les préférences</button></div>
 	            </section>
 
-	            <section class="settings-panel settings-v2-panel" data-settings-section="help" hidden><div class="settings-panel-head"><div><span class="section-eyebrow">Aide</span><h3>Besoin d'un repère ?</h3></div></div><p class="settings-panel-copy">Utilisez la Command Palette pour aller rapidement à un réglage, ou relancez l'onboarding pour revoir la prise en main.</p><button type="button" class="button-link button-neutral" data-onboarding-relaunch data-ripple>Relancer l'onboarding</button></section>
+	            <section class="settings-panel settings-v2-panel" data-settings-section="help" hidden><div class="settings-panel-head"><div><span class="section-eyebrow">Aide</span><h3>Comment utiliser Hours App ?</h3></div></div><%- include("partials/settings-help-content") %></section>
 	            <section class="settings-panel settings-v2-panel" data-settings-section="about" hidden><div class="settings-panel-head"><div><span class="section-eyebrow">Version</span><h3>App_Hours 0.9</h3></div></div><p class="settings-panel-copy">Usage interne. Les nouveautés sont livrées avec l'application.</p></section>
 	            <section class="settings-panel settings-v2-panel premium-subscription-panel" data-settings-section="subscription" hidden>
 	              <div class="settings-panel-head"><div><span class="section-eyebrow">Hours App Premium</span><h3>Mon abonnement</h3></div></div>
@@ -1195,7 +1202,8 @@
 	      <% if (selectedClient) { %>
       <%
         const _todayDate = defaultEntryFormData && defaultEntryFormData.date ? defaultEntryFormData.date : formData.date;
-        const _todayEntry = entries.find((entry) => entry.work_date === _todayDate) || null;
+        const _dashboardEntries = typeof dashboardEntries !== "undefined" && Array.isArray(dashboardEntries) ? dashboardEntries : entries;
+        const _todayEntry = _dashboardEntries.find((entry) => entry.work_date === _todayDate) || null;
         const _todayWorkedMinutes = _todayEntry ? Number(_todayEntry.worked_minutes || 0) : 0;
         const _todayWorkedHHMM = _todayEntry ? _todayEntry.worked_hhmm : "00:00";
 	        const _todayTargetMinutes = _todayEntry ? Number(_todayEntry.target_minutes || 0) : _settingsDailyGoalMinutes;
@@ -1228,10 +1236,10 @@
               parsed.setDate(parsed.getDate() - diffToMonday);
               return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
             })();
-        const _weekEntries = _todayWeekStart ? entries.filter((entry) => entry.week_start === _todayWeekStart) : [];
+        const _weekEntries = _todayWeekStart ? _dashboardEntries.filter((entry) => entry.week_start === _todayWeekStart) : [];
         const _weekTotalMinutes = _weekEntries.reduce((sum, entry) => sum + Number(entry.worked_minutes || 0), 0);
         const _weekTargetMinutes = _weekEntries.reduce((sum, entry) => sum + Number(entry.target_minutes || 0), 0);
-	        const _weekOvertimeMinutes = Math.max(0, Number(weeklyOvertimeByStart && weeklyOvertimeByStart[_todayWeekStart] || 0));
+	        const _weekOvertimeMinutes = Math.max(0, _weekTotalMinutes - _weekTargetMinutes);
         const _weekBalanceMinutes = _weekTotalMinutes - _weekTargetMinutes;
         const _weekWorkedDays = _weekEntries.reduce((sum, entry) => sum + (entry.is_worked_day ? 1 : 0), 0);
         const _weekTotalHHMM = `${String(Math.floor(Math.max(0, _weekTotalMinutes) / 60)).padStart(2, "0")}:${String(Math.max(0, _weekTotalMinutes) % 60).padStart(2, "0")}`;
@@ -1303,7 +1311,7 @@
               isToday: _isoDay === _todayDate,
               stateClass: _weekEntry
                 ? _weekEntry.is_worked_day
-                  ? _weekEntry.under_target
+                  ? String(_weekEntry.day_type || "").split("__").includes("remote") ? "is-remote" : _weekEntry.under_target
                     ? "is-partial"
                     : "is-complete"
                   : _weekEntry.day_type === "sick_leave"
@@ -1334,9 +1342,42 @@
       <div class="mobile-premium-shell" data-mobile-shell data-main-workspace>
 	        <div class="mobile-premium-track" data-mobile-track>
 	          <div class="mobile-premium-view" data-mobile-view="dashboard" data-mobile-title="Dashboard">
-	      <section class="premium-summary-grid premium-dashboard-grid cockpit-dashboard" aria-label="Dashboard">
+	      <section class="premium-summary-grid premium-dashboard-grid cockpit-dashboard" aria-label="Tableau de bord">
 	        <article class="cockpit-overview-shell card premium-surface app-surface app-card" aria-label="Résumé du cockpit">
-	        <article class="cockpit-hero card premium-surface app-surface app-card">
+	        <section id="cockpit-timer-controls" class="cockpit-timer-controls" aria-label="Chronomètre de la journée" hidden>
+                  <h3 class="cockpit-timer-heading">Chronomètre</h3>
+                  <span data-cockpit-timer-context></span>
+                  <strong data-cockpit-timer-clock>00:00:00</strong>
+                  <p data-cockpit-timer-status role="status"></p>
+                  <div class="work-timer-warning" data-timer-warning hidden role="status" aria-atomic="true">
+                    <strong>Chronomètre ouvert depuis au moins 8 h</strong>
+                    <p data-timer-warning-message></p>
+                    <a class="button-link button-neutral" data-timer-warning-link>Vérifier la journée</a>
+                  </div>
+                </section>
+            <section class="cockpit-panel cockpit-quick-actions card premium-surface app-surface app-panel" aria-label="Raccourcis de travail">
+		          <div class="cockpit-panel-head">
+		            <h3>Mes heures</h3>
+		          </div>
+		          <div class="cockpit-action-grid">
+		            <button type="button" class="cockpit-action-card cockpit-action-card-primary" data-dashboard-action="entry" data-ripple>
+		              <span class="cockpit-action-icon" aria-hidden="true">✎</span>
+		              <strong>Saisir une journée</strong>
+		              <span>Ajouter ou corriger mes heures</span>
+		            </button>
+		            <button type="button" class="cockpit-action-card" data-dashboard-action="calendar" data-ripple>
+		              <span class="cockpit-action-icon" aria-hidden="true">▦</span>
+		              <strong>Calendrier</strong>
+		              <span>Consulter le mois</span>
+		            </button>
+			            <button type="button" class="cockpit-action-card" data-dashboard-action="history" data-ripple>
+			              <span class="cockpit-action-icon" aria-hidden="true">🗂</span>
+			              <strong>Archives</strong>
+			              <span>Retrouver les clients archivés</span>
+			            </button>
+		          </div>
+		        </section>
+            <article class="cockpit-hero card premium-surface app-surface app-card">
 	          <div class="cockpit-hero-copy">
 	            <div class="cockpit-welcome-card">
 	              <span class="cockpit-kicker"><span class="cockpit-label-default">Cockpit</span><span class="cockpit-label-medieval">Mirador</span></span>
@@ -1391,40 +1432,6 @@
 	          </div>
 	        </article>
 
-                <div id="cockpit-timer-controls" class="cockpit-timer-controls" hidden>
-                  <span data-cockpit-timer-context></span>
-                  <strong data-cockpit-timer-clock>00:00:00</strong>
-                  <p data-cockpit-timer-status role="status"></p>
-                  <div class="work-timer-warning" data-timer-warning hidden role="status" aria-atomic="true">
-                    <strong>Chronomètre ouvert depuis au moins 8 h</strong>
-                    <p data-timer-warning-message></p>
-                    <a class="button-link button-neutral" data-timer-warning-link>Vérifier la journée</a>
-                  </div>
-                </div>
-		        <section class="cockpit-panel cockpit-quick-actions card premium-surface app-surface app-panel" aria-label="Actions utiles">
-		          <div class="cockpit-panel-head">
-		            <span class="cockpit-kicker">Démarrage</span>
-		            <h3>Actions utiles</h3>
-		          </div>
-		          <div class="cockpit-action-grid">
-		            <button type="button" class="cockpit-action-card" data-dashboard-action="entry" data-ripple>
-		              <span class="cockpit-action-icon" aria-hidden="true">✎</span>
-		              <strong>Nouvelle journée</strong>
-		              <span>Ouvrir la saisie du jour</span>
-		            </button>
-		            <button type="button" class="cockpit-action-card" data-dashboard-action="calendar" data-ripple>
-		              <span class="cockpit-action-icon" aria-hidden="true">▦</span>
-		              <strong>Calendrier</strong>
-		              <span>Voir la période en cours</span>
-		            </button>
-			            <button type="button" class="cockpit-action-card" data-dashboard-action="history" data-ripple>
-			              <span class="cockpit-action-icon" aria-hidden="true">🗂</span>
-			              <strong>Archives</strong>
-			              <span>Retrouver l'historique</span>
-			            </button>
-		          </div>
-		        </section>
-
 		        <section class="cockpit-panel cockpit-week-activity card premium-surface app-surface app-panel" aria-label="Activité de la semaine">
 		          <div class="cockpit-panel-head">
 		            <span class="cockpit-kicker">Activité</span>
@@ -1444,25 +1451,26 @@
 		          </div>
 		          <div class="cockpit-week-summary">
 		            <div class="cockpit-stat-pill cockpit-stat-pill-worked">
-		              <span>Temps travaillé</span>
+		              <span>Heures travaillées • semaine</span>
 		              <strong data-settings-cockpit="weekTotal"><%= _weekTotalHHMM %></strong>
 		              <small class="cockpit-stat-detail"><%= _weekWorkedDays %> jour<%= _weekWorkedDays > 1 ? "s" : "" %> renseigné<%= _weekWorkedDays > 1 ? "s" : "" %></small>
 		            </div>
 		            <% if (_premium) { %>
 <div class="cockpit-stat-pill cockpit-stat-pill-overtime">
-		              <span>Heures supplémentaires</span>
+		              <span>Heures sup. nettes • semaine</span>
 		              <strong data-settings-cockpit="weekOvertime"><%= _weekOvertimeHHMM %></strong>
-		              <small class="cockpit-stat-detail">Cumulées cette semaine</small>
+		              <small class="cockpit-stat-detail">Après compensation des journées courtes</small>
 		            </div>
 		            <% } %>
 <div class="cockpit-stat-pill cockpit-stat-pill-month-overtime">
-		              <span>Heures sup. du mois</span>
+		              <span>Heures sup. cumulées • période</span>
 		              <strong data-settings-cockpit="monthOvertime"><%= _monthOvertimeHHMM %></strong>
-		              <small class="cockpit-stat-detail">Cumulées sur le mois</small>
+		              <small class="cockpit-stat-detail"><%= _payPeriodLabel %></small>
 		            </div>
 		            <div class="cockpit-stat-pill cockpit-stat-pill-period">
-		              <span>Objectif de période</span>
-		              <strong data-settings-cockpit="monthProgress"><%= _monthProgress %>%</strong>
+		              <span>Total travaillé • période</span>
+		              <strong data-settings-cockpit="monthWorked"><%= totalHHMM %></strong>
+                      <small class="cockpit-stat-detail">Objectif atteint à <span data-settings-cockpit="monthProgress"><%= _monthProgress %>%</span></small>
 		              <small class="cockpit-stat-detail" data-settings-cockpit="periodBreakdown"><%= totalHHMM %> h réalisées sur <%= _monthTargetHHMM %> prévues sur la période en cours</small>
 		            </div>
 		          </div>
@@ -1547,10 +1555,7 @@
 	                      <p class="entry-draft-status" data-entry-draft-status hidden aria-live="polite"></p>
 	                    </div>
 	                  </div>
-<div class="entry-quick-actions">
-  <button type="button" class="secondary" data-entry-prefill="usual">Horaires habituels</button>
-  <button type="button" class="secondary" data-entry-prefill="last" title="Reprendre les horaires de la dernière journée">Dernière journée</button>
-</div>
+
                 </div>
 
                 <div class="entry-main-layout entry-day-layout">
@@ -1559,7 +1564,7 @@
                       <div class="entry-workday-main">
                         <div class="entry-hours-panel-head">
                           <div>
-                            <h3>Journée de travail</h3>
+                            <h3>Horaires et type de journée</h3>
                           </div>
                         </div>
 
@@ -1588,17 +1593,28 @@
                           </div>
                         </div>
 
+<div class="entry-quick-actions entry-manual-shortcuts" role="group" aria-label="Préremplir les horaires">
+  <button type="button" class="secondary" data-entry-prefill="usual">Horaires habituels</button>
+  <button type="button" class="secondary" data-entry-prefill="last" title="Reprendre les horaires de la dernière journée">Reprendre la dernière journée</button>
+</div>
                         <div class="entry-live-summary" data-entry-live-summary aria-live="polite">
                           <div class="entry-live-summary-block">
-                            <span class="entry-live-summary-label">Temps prévu</span>
+                            <span class="entry-live-summary-label">Temps net de la journée</span>
                             <strong class="entry-live-summary-value" data-entry-summary-value>--:--</strong>
                           </div>
                           <div class="entry-live-summary-block entry-live-summary-block-secondary">
-                            <span class="entry-live-summary-label">Objectif</span>
+                            <span class="entry-live-summary-label">Objectif et écart</span>
                             <strong class="entry-live-summary-value entry-live-summary-feedback" data-entry-summary-feedback>Renseignez les horaires</strong>
                           </div>
+                          <div class="entry-live-summary-block entry-week-preview">
+                            <span class="entry-live-summary-label" data-entry-week-label> Total de la semaine après enregistrement (estimation)</span>
+                            <strong class="entry-live-summary-value" data-entry-week-value>--:--</strong>
+                            <small data-entry-week-detail>Autres journées enregistrées + cette saisie</small>
+                          </div>
                         </div>
-<div class="field form-field field-comment entry-comment-field">
+<details class="entry-comment-disclosure" data-entry-comment-disclosure <%= formData.commentText ? "open" : "" %>>
+                  <summary class="entry-comment-trigger"><span data-entry-comment-label><%= formData.commentText ? "Commentaire" : "Ajouter un commentaire (facultatif)" %></span></summary>
+                  <div class="field form-field field-comment entry-comment-field">
 	                    <div class="entry-comment-header">
 	                      <div class="comment-toolbar">
 	                        <details class="comment-emoji-picker">
@@ -1623,6 +1639,7 @@
                       data-comment-target
                     ><%= formData.commentText || "" %></textarea>
                   </div>
+                  </details>
                       </div>
 
                       <div class="work-timer" data-work-timer hidden>
@@ -1636,8 +1653,8 @@
                       </div>
                       <div class="work-timer-actions work-timer-actions-icons" role="group" aria-label="Commandes du chronomètre">
                         <button type="button" data-timer-action="play" aria-label="Démarrer" title="Démarrer"><svg class="work-timer-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z" /></svg><span class="timer-action-label" data-timer-play-label>Démarrer</span></button>
-                        <button type="button" data-timer-action="pause" aria-label="Pause" title="Pause"><svg class="work-timer-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></svg></button>
-                        <button type="button" data-timer-action="stop" aria-label="Terminer et enregistrer la journée" title="Terminer et enregistrer la journée"><svg class="work-timer-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h14v14H5z" /></svg></button>
+                        <button type="button" data-timer-action="pause" aria-label="Pause" title="Pause"><svg class="work-timer-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></svg><span class="timer-action-label">Pause</span></button>
+                        <button type="button" data-timer-action="stop" aria-label="Terminer et enregistrer la journée" title="Terminer et enregistrer la journée"><svg class="work-timer-icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5h14v14H5z" /></svg><span class="timer-action-label">Terminer</span></button>
                       </div>
                       <details class="entry-timer-help">
                         <summary>Aide du suivi</summary>
@@ -1810,11 +1827,12 @@
         const _calendarWeeks = [];
         const _calendarLegend = [
           { emoji: "🟢", label: "Journée complète", tone: "complete" },
+          { emoji: "TT", label: "Télétravail (TT)", tone: "remote" },
           { emoji: "🟡", label: "Journée partielle", tone: "partial" },
           { emoji: "🔴", label: "Journée oubliée", tone: "missing" },
           { emoji: "⚪", label: "Aucune saisie", tone: "empty" },
           { emoji: "⚫", label: "Week-end", tone: "weekend" },
-          { emoji: "🔵", label: "Congé / RTT", tone: "leave" },
+          { emoji: "🔵", label: "Congés / RTT / férié", tone: "leave" },
           { emoji: "🟣", label: "Maladie", tone: "sick" },
         ];
         for (let _weekCursor = new Date(_calendarGridStart); _weekCursor <= _calendarGridEnd; ) {
@@ -1834,9 +1852,10 @@
             let _metaLabel = "";
             if (_entry) {
 	              if (_entry.is_worked_day) {
-	                _stateTone = _entry.under_target ? "partial" : "complete";
+	                const _isRemote = _dayType.split("__").includes("remote");
+                    _stateTone = _isRemote ? "remote" : (_entry.under_target ? "partial" : "complete");
 	                _stateEmoji = _entry.under_target ? "🟡" : "🟢";
-	                _stateLabel = _entry.under_target ? "Journée partielle" : "Journée complète";
+	                _stateLabel = _isRemote ? (_entry.under_target ? "Télétravail · objectif non atteint" : "Télétravail") : (_entry.under_target ? "Journée partielle" : "Journée complète");
 	                _metaLabel = _dayType.includes("__") ? _entry.day_type_display : Number(_entry.overtime_minutes || 0) > 0
 	                  ? `${_formatTargetMinutesLabel(_entry.target_minutes || 0)} + ${_formatOvertimeLabel(_entry.overtime_minutes)} sup`
 	                  : (_entry.worked_hhmm || _entry.day_type_display);
@@ -1937,19 +1956,21 @@
 	                  <input id="month" name="month" type="month" required value="<%= selectedMonth %>" aria-describedby="monthLoadingStatus" />
 	                  <a class="button-link button-neutral" href="/?clientId=<%= encodeURIComponent(_selectedClientId) %>&today=1" data-go-today>Aujourd’hui</a>
 <span id="monthLoadingStatus" class="month-loading-status" role="status" aria-live="polite" hidden>Chargement...</span>
-	                  <details class="export-menu">
+	                  <details class="export-menu" data-period-export-menu>
 	                    <summary class="button-link export-menu-trigger" data-ripple>Exporter <span aria-hidden="true">▾</span></summary>
 	                    <div class="export-menu-panel">
+                        <div class="period-export-context"><strong><%= selectedClient ? selectedClient.company_name : "" %></strong><span data-period-export-context><%= _payPeriodLabel %></span></div>
 	                      <% if (_premium) { %>
-<a href="/export.csv?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-ripple><strong>Exporter en CSV</strong><span>Récupérer les données du client.</span></a>
-<a href="/export.pdf?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-toast-info="Export PDF pret" data-ripple>
+
+<a href="/export.pdf?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-toast-info="Téléchargement PDF demandé" data-ripple>
 	                        <strong>Document PDF</strong>
 	                        <span>Rapport mis en page pour lecture, partage ou archivage.</span>
 	                      </a>
-	                      <a href="/export.xlsx?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-toast-info="Classeur Excel pret" data-ripple>
+	                      <a href="/export.xlsx?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-toast-info="Téléchargement Excel demandé" data-ripple>
 	                        <strong>Classeur Excel</strong>
 	                        <span>Données détaillées, filtrables et prêtes à être exploitées.</span>
 	                      </a>
+<a href="/export.csv?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-ripple><strong>Exporter en CSV</strong><span>Récupérer les données du client.</span></a>
 <% } else { %>
 <button type="button" class="button-link button-neutral" data-premium-offer-open>🔒 CSV, PDF et Excel · Premium</button>
 <% } %>
@@ -2031,11 +2052,11 @@
                   <strong class="stat-value"><%= _workedDayCount %></strong>
                 </div>
                 <div class="calendar-summary-chip stat-card">
-                  <span class="calendar-summary-chip-label stat-label">Total</span>
+                  <span class="calendar-summary-chip-label stat-label">Total heures travaillées</span>
                   <strong class="stat-value"><%= totalHHMM %></strong>
                 </div>
                 <div class="calendar-summary-chip stat-card">
-                  <span class="calendar-summary-chip-label stat-label">Heures sup</span>
+                  <span class="calendar-summary-chip-label stat-label">Heures sup. cumulées</span>
                   <strong class="stat-value"><%= totalOvertimeHHMM %></strong>
                 </div>
                 <% if (_premium) { %>
@@ -2071,10 +2092,11 @@
               </div>
             </div>
 
-	            <div class="calendar-legend" aria-label="Légende des états">
+	            <details class="calendar-calculation-help"><summary>Comment les heures sont-elles calculées ?</summary><p><strong>Travaillées :</strong> départ − arrivée − pause. <strong>Heures sup. nettes de la semaine (lundi à dimanche) :</strong> heures travaillées moins objectif des journées renseignées ; les journées courtes compensent les excédents. Si le résultat est négatif, les heures sup. nettes valent 0. <strong>Cumul de la période de paie :</strong> somme des heures sup. nettes des semaines dont le dimanche appartient à cette période (du 15 au 14).</p></details>
+                <div class="calendar-legend" aria-label="Légende des états">
 	              <% _calendarLegend.forEach((legendItem) => { %>
 	              <div class="calendar-legend-item is-<%= legendItem.tone %>">
-	                <span class="calendar-legend-emoji" aria-hidden="true"><%= legendItem.emoji %></span>
+	                <span class="calendar-legend-swatch" aria-hidden="true"></span>
 	                <span><%= legendItem.label %></span>
 	              </div>
 	              <% }); %>
@@ -2098,7 +2120,8 @@
 	                  Aujourd'hui
 	                </button>
 	              </div>
-		              <div class="mobile-calendar-weekdays" data-mobile-calendar-weekdays aria-hidden="true"></div>
+		              <div class="mobile-calendar-totals" data-mobile-calendar-totals aria-label="Totaux de la période" aria-live="polite"></div>
+                      <div class="mobile-calendar-weekdays" data-mobile-calendar-weekdays aria-hidden="true"></div>
 		              <div class="mobile-calendar-feedback" data-mobile-calendar-feedback hidden></div>
 		              <div class="mobile-calendar-grid" data-mobile-calendar-grid></div>
 		              <section class="mobile-calendar-details app-card-compact" data-mobile-calendar-details aria-live="polite"></section>
@@ -2132,6 +2155,8 @@
                     data-day-type="<%= calendarDay.dayType || (calendarDay.isWeekend ? 'weekend' : 'empty') %>"
                     data-state-tone="<%= calendarDay.stateTone %>"
                     aria-pressed="<%= calendarDay.isSelected ? 'true' : 'false' %>"
+                    <% if (calendarDay.isToday) { %>aria-current="date"<% } %>
+                    aria-haspopup="dialog"
                     data-hover-tooltip="<%= _buildCalendarTooltipText(calendarDay) %>"
                     aria-label="<%= `${calendarDay.dateLabel} - ${calendarDay.stateLabel}${calendarDay.durationLabel ? ` - ${calendarDay.durationLabel}` : ''}` %>"
                   >
@@ -2142,9 +2167,10 @@
                     <div class="calendar-day-card-body">
                       <strong class="calendar-day-duration"><%- calendarDay.durationLabelHtml || " " %></strong>
                       <span class="calendar-day-state">
-                        <span aria-hidden="true"><%= calendarDay.stateEmoji %></span>
-                        <span><%= calendarDay.metaLabel || calendarDay.stateLabel %></span>
+                        <span aria-hidden="true"<% if (calendarDay.stateTone === "remote") { %> class="calendar-remote-dot"<% } %>><%= calendarDay.stateTone === "remote" ? "" : calendarDay.stateEmoji %></span>
+                        <span><%= calendarDay.stateLabel %></span>
                       </span>
+                      <% if (calendarDay.metaLabel && calendarDay.metaLabel !== calendarDay.stateLabel) { %><small class="calendar-day-detail"><%= calendarDay.metaLabel %></small><% } %>
                     </div>
                     <div class="calendar-day-preview" role="tooltip">
                       <strong><%= calendarDay.dateLabel %></strong>
@@ -2202,13 +2228,14 @@
             <div class="between-sections-spacer" aria-hidden="true"></div>
           </div>
 		          <div class="mobile-premium-view" data-mobile-view="history" data-mobile-title="Archives" data-workspace-panel="history" hidden>
-<%- include("partials/account-backup") %>
+
 	      <% if (archivedClients && archivedClients.length > 0) { %>
 	      <section class="card premium-surface archived-clients-card app-surface app-card" data-archived-clients-card>
 	        <div class="entry-card-top">
 	          <div class="section-heading">
 	            <p class="section-eyebrow">Archives</p>
-	            <h2>Clients archives</h2>
+	            <h2>Clients archivés <span class="archive-count-badge"><%= archivedClients.length %></span></h2>
+              <p class="archive-intro">Consultez les heures conservées ou réactivez un client.</p>
 	          </div>
 	          <button
 	            type="button"
@@ -2229,13 +2256,23 @@
 	              <input
 	                id="archivedClientSearch"
 	                type="search"
-	                placeholder="Nom du client"
+	                placeholder="Rechercher un client…"
 	                data-archived-client-search
 	              />
 	            </div>
 	          </div>
-	          <div class="archived-clients-list" data-archived-clients-list>
-	            <% archivedClients.forEach((client) => { %>
+	          <p class="archive-search-count" data-archive-client-count role="status"><%= archivedClients.length %> client(s) archivés</p>
+          <div class="archived-clients-list" data-archived-clients-list>
+	            <% archivedClients.forEach((client) => {
+              const archivePeriod = date => {
+                const [y,m,d] = String(date || "").split("-").map(Number);
+                if (!y || !m || !d) return "";
+                const value = new Date(y, m - 1 + (d >= 15 ? 1 : 0), 1);
+                return value.getFullYear() + "-" + String(value.getMonth() + 1).padStart(2,"0");
+              };
+              const archivedEntries = (client.entries || []).slice().sort((a,b) => String(b.work_date).localeCompare(String(a.work_date)));
+              const archivePeriods = [...new Set(archivedEntries.map(entry => archivePeriod(entry.work_date)).filter(Boolean))].sort().reverse();
+            %>
 	            <article
 	              class="archived-client-item"
 	              data-archived-client-item
@@ -2244,11 +2281,23 @@
 	              <div class="archived-client-summary">
 	                <div>
 	                  <span class="archived-client-name"><%= client.company_name %></span>
-	                  <span class="archived-client-meta">
-	                    Archive le <%= client.archived_at_display || client.archived_at %> - <%= client.entry_count %>journée(s) - <%= client.total_hhmm %>
-	                  </span>
+	                  <span class="archived-client-meta">Archivé le <%= client.archived_at_display || client.archived_at %></span>
+                    <div class="archive-client-metrics">
+                      <span><strong><%= client.entry_count %></strong> journées</span>
+                      <span><strong><%= client.total_hhmm %></strong> h travaillées</span>
+                    </div>
 	                </div>
 	                <div class="archived-client-actions">
+                    <button
+	                    type="button"
+	                    class="button-link archive-history-primary"
+	                    data-archived-history-toggle
+	                    aria-expanded="false"
+                      aria-controls="archive-history-<%= client.id %>"
+	                    data-ripple
+	                  >
+	                    Voir historique
+	                  </button>
 		                  <details class="export-menu">
 		                    <summary class="button-link export-menu-trigger" data-ripple>Exporter <span aria-hidden="true">▾</span></summary>
 		                    <div class="export-menu-panel">
@@ -2272,19 +2321,11 @@
 	                    <input type="hidden" name="selectedMonth" value="<%= selectedMonth %>" />
 	                    <button type="submit" class="button-link button-neutral" data-ripple>Restaurer</button>
 	                  </form>
-	                  <button
-	                    type="button"
-	                    class="button-link button-neutral"
-	                    data-archived-history-toggle
-	                    aria-expanded="false"
-	                    data-ripple
-	                  >
-	                    Voir historique
-	                  </button>
-	                  <form
+
+	                  <details class="archive-management"><summary class="button-link button-neutral">Gérer</summary><div class="archive-management-panel"><form
 	                    action="/clients/<%= client.id %>/delete"
 	                    method="post"
-	                    onsubmit="return confirm('Supprimer définitivement ce client archivé ?');"
+	                    onsubmit="return confirm('Supprimer définitivement ce client archivé et son historique ? Cette action est irréversible.');"
 	                  >
 	                    <input type="hidden" name="selectedMonth" value="<%= selectedMonth %>" />
 	                    <button type="submit" class="danger archived-delete-button" data-ripple>
@@ -2300,10 +2341,23 @@
 	                      </svg>
 	                      Supprimer
 	                    </button>
-	                  </form>
+	                  </form></div></details>
 	                </div>
 	              </div>
-	              <div class="archived-history" data-archived-history hidden>
+	              <div class="archived-history" id="archive-history-<%= client.id %>" data-archived-history hidden>
+                    <div class="archive-history-toolbar">
+                      <div class="field"><label for="archive-period-<%= client.id %>">Période de paie</label>
+                        <select id="archive-period-<%= client.id %>" data-archive-period data-native-select="true">
+                          <option value="">Tout l’historique</option>
+                          <% archivePeriods.forEach(value => { const [y,m] = value.split("-").map(Number); const from=new Date(y,m-2,15); const to=new Date(y,m-1,14); %>
+                          <option value="<%= value %>">Du <%= from.toLocaleDateString("fr-FR") %> au <%= to.toLocaleDateString("fr-FR") %></option>
+                          <% }); %>
+                        </select>
+                      </div>
+                      <p data-archive-history-count role="status"><%= client.entry_count %> journées · <%= client.total_hhmm %> h</p>
+                    </div>
+                    <p class="archive-export-hint">Les exports du client contiennent tout son historique, même lorsqu’une période est filtrée ici.</p>
+                    <p class="empty" data-archive-empty-history <%= archivedEntries.length ? "hidden" : "" %>>Aucune journée enregistrée pour cette période.</p>
 	                <div class="table-wrapper table-wrapper-history">
 	                  <table class="history-table">
 	                    <thead>
@@ -2318,8 +2372,8 @@
 	                      </tr>
 	                    </thead>
 	                    <tbody>
-	                      <% client.entries.forEach((entry) => { %>
-	                      <tr>
+	                      <% archivedEntries.forEach((entry) => { %>
+	                      <tr data-archive-history-row data-archive-period-value="<%= archivePeriod(entry.work_date) %>" data-archive-worked-minutes="<%= Number(entry.worked_minutes || 0) %>">
 	                        <td><%= entry.work_date_display || entry.work_date %></td>
 	                        <td><%= entry.day_type_display %></td>
 	                        <td><%= entry.arrival_time_display || "-" %></td>
@@ -2350,6 +2404,10 @@
 	        <p class="state-empty">Les archives apparaîtront ici dès qu’un client sera archivé.</p>
 	      </section>
 	      <% } %>
+              <details class="archive-backup-disclosure">
+                <summary><strong>Sauvegarde et restauration du compte</strong><span>Exporter ou récupérer toutes vos données du compte</span></summary>
+                <%- include("partials/account-backup") %>
+              </details>
 	            <div class="between-sections-spacer" aria-hidden="true"></div>
 	          </div>
 		          <div class="mobile-premium-view mobile-premium-view-settings" data-mobile-view="settings" data-mobile-title="Réglages">
@@ -2362,7 +2420,7 @@
 	                <button type="button" class="button-link button-neutral" data-open-command-palette data-ripple>⌘K</button>
 	              </div>
 		              <div class="settings-mobile-nav" aria-label="Navigation paramètres mobile">
-	                <% _settingsSections.forEach((section, index) => { %>
+	                <% _settingsMobileSections.forEach((section, index) => { %>
 	                <button
 	                  type="button"
 	                  class="settings-mobile-chip<%= index === 0 ? ' is-active' : '' %>"
@@ -2371,23 +2429,21 @@
 	                  aria-pressed="<%= index === 0 ? 'true' : 'false' %>"
 	                >
 	                  <span aria-hidden="true"><%= section.icon %></span>
-	                  <span><%= section.label %></span>
+	                  <span><%= ({ subscription: "Abonnement", account: "Compte", notifications: "Alertes" })[section.key] || section.label %></span>
 	                </button>
 	                <% }); %>
 		              </div>
-		              <div class="settings-inline-actions">
-		                <button type="button" class="button-link button-neutral" data-settings-reset data-ripple>Réinitialiser les préférences</button>
-		              </div>
+
 		              <div class="settings-mobile-sections">
-	                <% _settingsSections.forEach((section) => { %>
+	                <% _settingsMobileSections.forEach((section) => { %>
 	                <article class="settings-mobile-section app-card-compact" data-settings-section="<%= section.key %>" <%= section.key === 'profile' || section.key === 'work' ? `data-settings-form="${section.key}"` : '' %>>
 	                  <span class="section-eyebrow"><%= section.icon %> <%= section.label %></span>
 	                  <h3><%= section.label %></h3>
 	                  <p><%= section.description %></p>
 	                  <% if (section.key === "profile") { %>
 		                  <div class="settings-mobile-stack">
-		                    <div class="form-field"><label class="form-label">Nom</label><input class="form-input" type="text" placeholder="Nom complet" value="<%= _userSettings.profileName || authUser || '' %>" data-setting-key="profileName" /></div>
-			                    <div class="form-field"><label class="form-label">Entreprise</label><input class="form-input" type="text" placeholder="Entreprise" value="<%= _userSettings.companyName || _userCompanyName || (selectedClient ? selectedClient.name : '') %>" data-setting-key="companyName" /></div>
+		                    <div class="form-field"><label class="form-label" for="settingsProfileNameMobile">Nom</label><input class="form-input" id="settingsProfileNameMobile" type="text" placeholder="Nom complet" value="<%= _userSettings.profileName || authUser || '' %>" data-setting-key="profileName" /></div>
+			                    <div class="form-field"><label class="form-label" for="settingsCompanyMobile">Entreprise</label><input class="form-input" id="settingsCompanyMobile" type="text" placeholder="Entreprise" value="<%= _userSettings.companyName || _userCompanyName || (selectedClient ? selectedClient.name : '') %>" data-setting-key="companyName" /></div><div class="form-field"><label class="form-label" for="settingsProfileEmailMobile">Adresse mail</label><input class="form-input" id="settingsProfileEmailMobile" type="email" value="<%= _userSettings.profileEmail || '' %>" data-setting-key="profileEmail" /></div>
 		                  </div>
 	                  <% } else if (section.key === "work") { %>
 	                  <div class="settings-mobile-stack">
@@ -2396,7 +2452,7 @@
 		                    <div class="form-field"><label class="form-label" for="settingsDefaultEndTimeMobile">Fin habituelle</label><input class="form-input" id="settingsDefaultEndTimeMobile" type="time" step="60" value="<%= _userSettings.defaultEndTime || '17:00' %>" data-setting-key="defaultEndTime" /></div>
 		                  </div>
 	                  <% } else if (section.key === "goals") { %>
-	                  <div class="settings-mobile-stack"><article class="settings-goal-hero"><span>Objectif journalier</span><strong><%= _settingsDailyGoalHHMM %></strong><small>Utilisé par les indicateurs et rappels.</small></article><div class="form-field"><label class="form-label" for="settingsDailyGoalMobile">Durée cible</label><input class="form-input" id="settingsDailyGoalMobile" type="time" step="60" value="<%= _settingsDailyGoalHHMM %>" data-setting-key="dailyGoal" /></div></div>
+	                  <div class="settings-mobile-stack"><article class="settings-goal-hero"><span>Objectif journalier</span><strong data-settings-daily-goal-display><%= _settingsDailyGoalHHMM %></strong><small>Utilisé par les indicateurs et rappels.</small></article><div class="form-field"><label class="form-label" for="settingsDailyGoalMobile">Durée cible</label><input class="form-input" id="settingsDailyGoalMobile" type="time" step="60" value="<%= _settingsDailyGoalHHMM %>" data-setting-key="dailyGoal" /></div><div class="form-field"><label class="form-label" for="settingsWeeklyGoalMobile">Durée cible hebdomadaire</label><input class="form-input" id="settingsWeeklyGoalMobile" type="number" min="0" max="168" step="any" value="<%= _settingsWeeklyGoalHours %>" data-setting-key="weeklyGoal" data-setting-unit="hours" /><small class="settings-goal-note" data-settings-weekly-goal-note>Calculé sur les <%= _settingsWorkingDayCount %> jours de travail sélectionnés.</small></div></div>
 		                  <% } else if (section.key === "appearance") { %>
 		                  <div class="settings-mobile-stack">
 	                    <div class="form-field"><label class="form-label" for="settingsThemeMobile">Thème</label><select class="form-select" id="settingsThemeMobile" data-setting-key="theme" data-theme-selector aria-describedby="settingsThemeMobileHelp"><option value="light" <%= _userSettings.theme === 'light' ? 'selected' : '' %>>Ivoire</option><option value="dark" <%= _userSettings.theme === 'dark' ? 'selected' : '' %>>Nuit graphite</option><option value="deep-ocean-blue" <%= _userSettings.theme === 'deep-ocean-blue' ? 'selected' : '' %>>Bleu minuit</option><option value="light-blue" <%= _userSettings.theme === 'light-blue' ? 'selected' : '' %>>Brume bleue</option><option value="orange-sunset" <%= _userSettings.theme === 'orange-sunset' ? 'selected' : '' %>>Sable cuivre</option><option value="forest-green" <%= _userSettings.theme === 'forest-green' ? 'selected' : '' %>>Sauge profonde</option><option value="light-green" <%= _userSettings.theme === 'light-green' ? 'selected' : '' %>>Celadon</option><option value="bordeaux-night" <%= _userSettings.theme === 'bordeaux-night' ? 'selected' : '' %>>Bordeaux nuit</option><option value="lavender-mist" <%= _userSettings.theme === 'lavender-mist' ? 'selected' : '' %>>Lavande brume</option><option value="obsidian-gold" <%= _userSettings.theme === 'obsidian-gold' ? 'selected' : '' %>>Obsidienne or</option></select><p class="appearance-help" id="settingsThemeMobileHelp">Le theme définit les couleurs des fonds, des cartes et l'ambiance générale.<span data-appearance-theme-description></span></p></div>
@@ -2414,21 +2470,12 @@
 	                    <label class="settings-toggle-card"><input type="checkbox" <%= _userSettings.notifications && _userSettings.notifications.unsavedDraft ? 'checked' : '' %> data-setting-key="notifications" data-setting-subkey="unsavedDraft" /><span><strong>Brouillon non enregistré</strong><small>Saisie locale non sauvegardée.</small></span></label>
 	                  </div>
 	                  <% } else if (section.key === "account") { %>
-	                  <div class="settings-mobile-stack"><article class="app-card-compact"><strong>Session locale</strong><span>Active sur ce navigateur.</span></article><button type="button" class="button-link button-neutral" data-settings-reset data-ripple>Réinitialiser les préférences</button></div>
+	                  <div class="settings-mobile-stack"><article class="app-card-compact"><strong>Session locale</strong><span>Active sur ce navigateur.</span></article><article class="app-card-compact"><strong>Sauvegarde du compte</strong><span>Exportez ou restaurez vos données.</span><a class="button-link button-neutral" href="/?backup=1">Sauvegarder ou restaurer</a></article><article class="app-card-compact"><strong>Préférences</strong><span>Vos clients et journées sont conservés.</span><button type="button" class="button-link button-neutral" data-settings-reset data-ripple>Réinitialiser les préférences</button></article></div>
 	                  <% } else if (section.key === "subscription") { %>
 	                  <%- include("partials/premium-subscription-content") %>
 			                  <% } else if (section.key === "help") { %>
-			                  <div class="settings-mobile-stack">
-			                    <div class="form-field"><label class="form-label">Recherche</label><input class="form-input" type="search" placeholder="FAQ, exports, calendrier..." data-settings-help-search /></div>
-			                    <div class="settings-help-grid" data-settings-help-grid>
-			                      <% _settingsHelpCategories.slice(0, 6).forEach((category) => { %>
-			                      <article class="app-card-compact settings-help-card" data-settings-help-item data-search-text="<%= category.toLowerCase() %>"><strong><%= category %></strong><span>Base prête.</span></article>
-			                      <% }); %>
-			                      <article class="app-card-compact settings-help-card" data-settings-help-item data-search-text="bug incident erreur anomalie support"><strong>Signaler un bug</strong><span>Indiquez la date, la vue et le résultat attendu.</span></article>
-			                      <article class="app-card-compact settings-help-card" data-settings-help-item data-search-text="onboarding bienvenue assistant relancer"><strong>Relancer l'onboarding</strong><span>Relancer l'assistant premium depuis le mobile.</span><button type="button" class="button-link button-neutral" data-onboarding-relaunch data-ripple>Relancer</button></article>
-			                    </div>
-			                  </div>
-		                  <% } else if (section.key === "export") { %>
+                         <%- include("partials/settings-help-content") %>
+<% } else if (section.key === "export") { %>
 		                  <div class="settings-mobile-stack">
 		                    <article class="app-card-compact"><strong>Classeur Excel</strong><span>Export détaillé, filtrable et compatible tableur.</span></article>
 		                    <article class="app-card-compact"><strong>Nom de fichier</strong><span><%= _userSettings.exportFilenamePattern || 'hours_{client}_{month}' %></span></article>
@@ -2730,7 +2777,7 @@
 	      <div class="onboarding-shell card premium-surface app-surface app-card">
 	        <div class="onboarding-topbar">
 	          <div>
-	            <span class="section-eyebrow">TimePilot Welcome</span>
+	            <span class="section-eyebrow">Hours App</span>
 	            <strong data-onboarding-progress-label>Étape 1 sur 6</strong>
 	          </div>
 	          <div class="onboarding-topbar-actions">
@@ -2744,7 +2791,7 @@
 	          <section class="onboarding-step" data-onboarding-step="1">
 	            <div class="onboarding-step-copy">
 	              <span class="section-eyebrow">Bienvenue</span>
-	              <h2>Bienvenue dans TimePilot</h2>
+	              <h2>Bienvenue dans Hours App</h2>
 	              <p>Deux minutes suffisent pour personnaliser votre espace, préparer votre rythme de travail et découvrir le cockpit premium.</p>
 	            </div>
 	            <div class="onboarding-hero-grid">
@@ -2934,11 +2981,15 @@
 		      payPeriodStartDate: _payPeriodStartDate,
 			      payPeriodEndDate: _payPeriodEndDate,
 			      selectedDate: formData && formData.date ? formData.date : "",
+                  dashboardDate: defaultEntryFormData.date,
+                  dashboardEntries: (typeof dashboardEntries !== "undefined" && Array.isArray(dashboardEntries) ? dashboardEntries : entries).map(entry => ({ work_date:entry.work_date,worked_minutes:entry.worked_minutes,worked_hhmm:entry.worked_hhmm,day_type:entry.day_type,target_minutes:entry.target_minutes })),
+                  calendarAccountingEntries: (Array.isArray(calendarEntries) ? calendarEntries : entries).map(entry => ({ work_date:entry.work_date,worked_minutes:entry.worked_minutes,worked_hhmm:entry.worked_hhmm,day_type:entry.day_type,day_type_display:entry.day_type_display,is_worked_day:entry.is_worked_day,under_target:entry.under_target,target_minutes:entry.target_minutes,overtime_minutes:entry.overtime_minutes,arrival_time_display:entry.arrival_time_display,departure_time_display:entry.departure_time_display,lunch_break_minutes_display:entry.lunch_break_minutes_display,comment_text:entry.comment_text || "" })),
 			      authUser,
 			      selectedClientId: _selectedClientId,
 		      fallbackCompanyName: _userCompanyName || (selectedClient && selectedClient.company_name ? selectedClient.company_name : ""),
 		      isEditing: _isEditing,
 		      entries: entries.map((entry) => ({
+		        entry_fingerprint: entry.entry_fingerprint,
 		        work_date: entry.work_date,
 		        work_date_display: entry.work_date_display,
 		        worked_minutes: entry.worked_minutes,
@@ -2960,9 +3011,12 @@
 			        payPeriodLabel,
 			        payPeriodStartDate: _payPeriodStartDate,
 			        payPeriodEndDate: _payPeriodEndDate,
+                  totalHHMM,
+                  totalOvertimeHHMM,
 	          totalOvertimeMinutes,
 	          weeklyOvertimeByStart: _premium ? weeklyOvertimeByStart : {},
 			        entries: entries.map((entry) => ({
+			          entry_fingerprint: entry.entry_fingerprint,
 			          work_date: entry.work_date,
 			          work_date_display: entry.work_date_display,
 			          worked_minutes: entry.worked_minutes,
@@ -2984,16 +3038,17 @@
 		      <script>window.hoursLimitAppearance?.();</script>
     <script src="/theme.js"></script>
 		      <script src="/premium-subscription-ui.js?v=premium-subscription-v1" defer></script>
-<script src="/daily-tools.js"></script>
+<script src="/daily-tools.js?v=20261224-backup"></script>
 <script src="/account-backup.js"></script>
 		      <script src="/toast-center.js"></script>
 		      <script src="/day-types.js"></script>
+              <script src="/work-goals.js?v=20261224"></script>
 <script src="/entry-draft-store.js"></script>
 		      <script src="/notification-center.js"></script>
 		      <!-- Legacy cache marker retained for older renderer contracts: settings-store.js?v=settings-v2-5 -->
-		      <script src="/settings-store.js?v=settings-v2-3"></script>
-		      <script src="/onboarding.js"></script>
-		      <script src="/workspace-tabs.js?v=half-days-v1"></script>
+		      <script src="/settings-store.js?v=settings-v2-3&amp;calendar=20261224-goals2"></script>
+		      <script src="/onboarding.js?v=20261224-goals"></script>
+		      <script src="/workspace-tabs.js?v=half-days-v1&amp;calendar=20261224-tt-edit"></script>
 <script src="/half-day-fields.js"></script>
 		      <script>
 		      (() => {
@@ -3127,6 +3182,7 @@
 	        const entryForm = document.querySelector("[data-entry-form]");
 	        const clientIdInput = entryForm ? entryForm.querySelector('input[name="clientId"]') : null;
 		        const originalWorkDateInput = entryForm ? entryForm.querySelector('input[name="originalWorkDate"]') : null;
+            const originalFingerprintInput = entryForm?.querySelector('input[name="originalWorkEntryFingerprint"]');
 		        const dateInput = entryForm ? entryForm.querySelector("#date") : null;
 	        const dayTypeSelect = entryForm ? entryForm.querySelector("#dayType") : null;
 	        const arrivalInput = entryForm ? entryForm.querySelector("#arrivalTime") : null;
@@ -3138,6 +3194,11 @@
           const stateBadge = entryForm ? entryForm.querySelector("[data-entry-state-badge]") : null;
           const summaryValue = entryForm ? entryForm.querySelector("[data-entry-summary-value]") : null;
           const summaryFeedback = entryForm ? entryForm.querySelector("[data-entry-summary-feedback]") : null;
+          const weekValue = entryForm?.querySelector("[data-entry-week-value]");
+          const weekLabel = entryForm?.querySelector("[data-entry-week-label]");
+          const weekDetail = entryForm?.querySelector("[data-entry-week-detail]");
+          const commentDisclosure = entryForm?.querySelector("[data-entry-comment-disclosure]");
+          const commentLabel = entryForm?.querySelector("[data-entry-comment-label]");
           const submitButton = entryForm ? entryForm.querySelector("[data-entry-submit-button]") : null;
 	        let activeController = null;
 
@@ -3145,6 +3206,7 @@
 	          !entryForm ||
 	          !clientIdInput ||
 	          !originalWorkDateInput ||
+              !originalFingerprintInput ||
 	          !dateInput ||
 	          !dayTypeSelect ||
 	          !arrivalInput ||
@@ -3238,6 +3300,7 @@
 	          const cloneEntry = (entry) => ({
 	            workDate: entry && entry.workDate ? entry.workDate : state.selectedDate,
 	            isExisting: Boolean(entry && entry.isExisting),
+                fingerprint: entry && typeof entry.fingerprint === "string" ? entry.fingerprint : "",
 	            dayType: entry && entry.dayType ? entry.dayType : defaultFormValues.dayType,
 	            arrivalTime: entry && typeof entry.arrivalTime === "string" ? entry.arrivalTime : defaultFormValues.arrivalTime,
             departureTime:
@@ -3331,48 +3394,96 @@
 	            }
 	          };
 
+          // A preview never changes saved hours. Mirror the server's validation, including half-days.
+          const entryPreview = (dayType, arrival, departure, pause, goal) => {
+            const fraction = window.hoursDayTypes.workedFraction(dayType);
+            const target = Math.round(goal * fraction);
+            if (!fraction) return { minutes: 0, target, info: "Journée sans objectif horaire" };
+            const parse = (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : null;
+            const a = parse(arrival), d = parse(departure);
+            const b = fraction === 0.5 ? 0 : (String(pause).trim() === "" ? NaN : Number(pause));
+            if (a === null || d === null) return { minutes: null, target, info: "Renseignez l’arrivée et le départ" };
+            if (d <= a) return { minutes: null, target, info: "Le départ doit être après l’arrivée" };
+            if (!Number.isInteger(b) || b < 0 || b > d - a) return { minutes: null, target, info: "Vérifiez la durée de la pause" };
+            return { minutes: d - a - b, target };
+          };
+          const previewWeekBounds = (value) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+            const date = new Date(value + "T00:00:00Z");
+            if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+            date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+            const start = date.toISOString().slice(0, 10);
+            date.setUTCDate(date.getUTCDate() + 6);
+            const end = date.toISOString().slice(0, 10);
+            return { start, end };
+          };
+          const previewPayMonth = (value) => {
+            const [year, month, day] = value.split("-").map(Number);
+            return new Date(Date.UTC(year, month - 1 + (day >= 15 ? 1 : 0), 1)).toISOString().slice(0, 7);
+          };
+          const previewWeekMinutes = (entries, bounds, date, originalDate, minutes) =>
+            entries.filter(row => row.work_date >= bounds.start && row.work_date <= bounds.end &&
+              row.work_date !== date && row.work_date !== originalDate)
+              .reduce((sum, row) => sum + Number(row.worked_minutes || 0), minutes);
+
+          let weekPreview = { key: "", entries: null, error: false, controller: null };
+          const renderWeekPreview = (minutes) => {
+            if (!weekValue || !weekLabel || !weekDetail) return;
+            const date = dateInput.value, clientId = clientIdInput.value;
+            const bounds = previewWeekBounds(date);
+            weekValue.textContent = "--:--";
+            if (!bounds || !clientId) {
+              weekDetail.textContent = "Sélectionnez une date et un client";
+              return;
+            }
+            const shortDate = value => value.slice(8, 10) + "/" + value.slice(5, 7);
+            weekLabel.textContent = "Semaine du " + shortDate(bounds.start) + " au " + shortDate(bounds.end) + " · total estimé";
+            if (state.isLoading || minutes === null) {
+              weekDetail.textContent = "Disponible après vérification des horaires";
+              return;
+            }
+            const key = clientId + ":" + bounds.start;
+            if (weekPreview.key !== key) {
+              weekPreview.controller?.abort();
+              weekPreview = { key, entries: null, error: false, controller: new AbortController() };
+              const current = weekPreview;
+              const month = [...new Set([previewPayMonth(bounds.start), previewPayMonth(bounds.end)])];
+              Promise.all(month.map(value => fetch("/api/entries/month?clientId=" + encodeURIComponent(clientId) + "&month=" + encodeURIComponent(value), {
+                headers: { Accept: "application/json" }, cache: "no-store", signal: current.controller.signal
+              }).then(async response => {
+                if (!response.ok) throw Error("Semaine indisponible");
+                const payload = await response.json();
+                if (String(payload.clientId) !== clientId || payload.month !== value || !Array.isArray(payload.entries)) throw Error("Réponse inattendue");
+                return payload.entries;
+              }))).then(rows => {
+                if (weekPreview !== current || current.controller.signal.aborted) return;
+                current.entries = rows.flat();
+                renderSummary();
+              }).catch(() => {
+                if (weekPreview !== current || current.controller.signal.aborted) return;
+                current.error = true;
+                renderSummary();
+              });
+            }
+            if (!weekPreview.entries) {
+              weekDetail.textContent = weekPreview.error ? "Total indisponible : vérifiez la connexion" : "Chargement des journées enregistrées…";
+              return;
+            }
+            weekValue.textContent = formatMinutesToHHMM(previewWeekMinutes(weekPreview.entries, bounds, date, originalWorkDateInput.value, minutes));
+            weekDetail.textContent = "Autres journées enregistrées + cette saisie (non enregistrée)";
+          };
           const renderSummary = () => {
-            const currentEntry = readEntryFromForm();
-            const isWorkedDay = workedDayTypes.has(currentEntry.dayType);
-
-            if (!isWorkedDay) {
-              summaryValue.textContent = "00:00";
-              summaryFeedback.textContent = "Journée sans objectif horaire";
-              return;
+            const preview = entryPreview(dayTypeSelect.value, arrivalInput.value, departureInput.value, lunchInput.value, summaryTargetMinutes);
+            const minutes = state.isLoading ? null : preview.minutes;
+            summaryValue.textContent = minutes === null ? "--:--" : formatMinutesToHHMM(minutes);
+            if (state.isLoading) summaryFeedback.textContent = "Chargement de la journée…";
+            else if (preview.info) summaryFeedback.textContent = preview.info;
+            else {
+              const delta = minutes - preview.target;
+              summaryFeedback.textContent = "Objectif " + formatMinutesToHHMM(preview.target) + " · " +
+                (delta === 0 ? "atteint" : (delta > 0 ? "+" : "−") + formatDurationLabel(Math.abs(delta)));
             }
-
-            if (!currentEntry.arrivalTime || !currentEntry.departureTime) {
-              summaryValue.textContent = "--:--";
-              summaryFeedback.textContent = "Renseignez les horaires pour voir le temps prevu";
-              return;
-            }
-
-            const arrivalParts = currentEntry.arrivalTime.split(":").map(Number);
-            const departureParts = currentEntry.departureTime.split(":").map(Number);
-            if (arrivalParts.length !== 2 || departureParts.length !== 2) {
-              summaryValue.textContent = "--:--";
-              summaryFeedback.textContent = "Renseignez les horaires pour voir le temps prevu";
-              return;
-            }
-
-            const arrivalMinutes = arrivalParts[0] * 60 + arrivalParts[1];
-            const departureMinutes = departureParts[0] * 60 + departureParts[1];
-            const breakMinutes = Math.max(0, Number(currentEntry.lunchBreakMinutes) || 0);
-            const plannedMinutes = Math.max(0, departureMinutes - arrivalMinutes - breakMinutes);
-
-            summaryValue.textContent = formatMinutesToHHMM(plannedMinutes);
-            if (departureMinutes <= arrivalMinutes) {
-              summaryFeedback.textContent = "Verifiez l'ordre arrivee / depart";
-              return;
-            }
-
-	            const currentTargetMinutes = Math.round(summaryTargetMinutes * window.hoursDayTypes.workedFraction(currentEntry.dayType));
-            if (plannedMinutes >= currentTargetMinutes) {
-              summaryFeedback.textContent = "Objectif atteint";
-              return;
-            }
-
-	            summaryFeedback.textContent = `Il reste ${formatDurationLabel(currentTargetMinutes - plannedMinutes)}`;
+            renderWeekPreview(minutes);
           };
 
           const updateSubmitButton = (label, disabled) => {
@@ -3511,11 +3622,14 @@
 	              state.currentEntry && state.currentEntry.isExisting && state.currentEntry.workDate
 	                ? state.currentEntry.workDate
                 : "";
+            originalFingerprintInput.value = entry.isExisting ? entry.fingerprint : "";
             dayTypeSelect.value = entry.dayType;
 	            arrivalInput.value = entry.arrivalTime;
 	            departureInput.value = entry.departureTime;
 	            lunchInput.value = entry.lunchBreakMinutes;
 	            commentInput.value = entry.commentText;
+                if (commentDisclosure) commentDisclosure.open = Boolean(entry.commentText.trim());
+                if (commentLabel) commentLabel.textContent = entry.commentText.trim() ? "Commentaire" : "Ajouter un commentaire (facultatif)";
 	            dayTypeSelect.dispatchEvent(new Event("change", { bubbles: true }));
 	              autosizeComment();
 	              updateDirtyState();
@@ -3558,6 +3672,7 @@
 	            persistEntryInCache({
 	              workDate: entry.work_date,
 	              isExisting: true,
+                  fingerprint: entry.entry_fingerprint || "",
 	              dayType: entry.day_type || defaultFormValues.dayType,
 	              arrivalTime: entry.is_worked_day ? entry.arrival_time_display || defaultFormValues.arrivalTime : "00:00",
 	              departureTime: entry.is_worked_day ? entry.departure_time_display || defaultFormValues.departureTime : "00:00",
@@ -3572,6 +3687,7 @@
 		          const readEntryFromForm = () => ({
 		            ...readDraftPayload(),
 		            isExisting: Boolean(originalWorkDateInput.value),
+                fingerprint: originalFingerprintInput.value,
 		          });
 
 	          const markUnsavedIfNeeded = () => {
@@ -3646,7 +3762,7 @@
 	            }
 
 		            const cachedEntry = entryCache.get(requestKey);
-		            if (cachedEntry) {
+		            if (cachedEntry && cachedEntry.fingerprint) {
               setFormState({
                 entry: cachedEntry,
                 statusText: "Entrée existante pour ce jour",
@@ -3668,6 +3784,7 @@
               state.statusVariant = "is-loading";
               renderStatus();
               renderBadge();
+              renderSummary();
 
 	            try {
 	              const response = await fetch(
@@ -3774,7 +3891,9 @@ dateInput.addEventListener("input", watchSelectedDate);
             updateDraftUi();
             watchSelectedDate();
           });
+          commentDisclosure?.addEventListener("toggle", () => { if (commentDisclosure.open) autosizeComment(); });
           commentInput.addEventListener("input", () => {
+            if (commentLabel) commentLabel.textContent = commentInput.value.trim() ? "Commentaire" : "Ajouter un commentaire (facultatif)";
             autosizeComment();
             markUnsavedIfNeeded();
           });
@@ -3836,6 +3955,7 @@ dateInput.addEventListener("input", watchSelectedDate);
 		            persistEntryInCache({
               workDate: originalWorkDateInput.value,
               isExisting: true,
+              fingerprint: originalFingerprintInput.value,
               dayType: dayTypeSelect.value,
               arrivalTime: arrivalInput.value,
               departureTime: departureInput.value,
@@ -3997,6 +4117,24 @@ dateInput.addEventListener("input", watchSelectedDate);
 		        window.requestAnimationFrame(syncCalendarFilter);
 		      })();
 
+      (() => {
+        const appearanceMenu = document.querySelector("[data-header-appearance-menu]");
+        if (!appearanceMenu) return;
+        const trigger = appearanceMenu.querySelector("summary");
+        document.addEventListener("click", event => {
+          if (appearanceMenu.open && !appearanceMenu.contains(event.target)) appearanceMenu.open = false;
+        });
+        appearanceMenu.addEventListener("keydown", event => {
+          if (event.key === "Escape" && appearanceMenu.open) {
+            const openSelect = appearanceMenu.querySelector('.app-custom-select-trigger[aria-expanded="true"]');
+            if (openSelect) return;
+            appearanceMenu.open = false;
+            trigger?.focus();
+            event.stopPropagation();
+          }
+        });
+      })();
+
 	      (() => {
 	        const progressBars = Array.from(document.querySelectorAll("[data-dashboard-progress]"));
 	        progressBars.forEach((bar) => {
@@ -4025,7 +4163,7 @@ dateInput.addEventListener("input", watchSelectedDate);
 	        const historyCard = document.querySelector("[data-archived-clients-card], [data-workspace-panel='history'] .mobile-history-empty-card");
 	        const historySearchInput = document.querySelector("[data-archived-client-search]");
 	        const mobileNavButtons = Array.from(document.querySelectorAll("[data-mobile-nav-button]"));
-	        const mobileQuery = window.matchMedia("(max-width: 1050px)");
+	        const mobileQuery = window.matchMedia("(max-width: 700px)");
 
 	        if (actionButtons.length === 0) {
 	          return;
@@ -4229,7 +4367,8 @@ dateInput.addEventListener("input", watchSelectedDate);
 	        };
 	        const applyTransform = (delta = 0, animate = true) => {
 	          track.style.transitionDuration = animate ? "180ms" : "0ms";
-	          track.style.transform = `translate3d(calc(${state.index * -100}% + ${delta}px), 0, 0)`;
+	          // Inactive pages are hidden, so the active page is already at x=0. Only drag by the swipe offset.
+	          track.style.transform = phoneQuery.matches ? `translate3d(${delta}px, 0, 0)` : "";
 	        };
 	        const syncActiveState = () => {
 		          const activeView = getActiveView();
@@ -4253,6 +4392,8 @@ dateInput.addEventListener("input", watchSelectedDate);
 	        const setIndex = (nextIndex, { persist = true } = {}) => {
 		          state.index = clampIndex(nextIndex);
 		          syncActiveState();
+                  syncShellHeight();
+                  observeActiveView();
 		          if (persist) {
 		            persistIndex(state.index);
 		          }
@@ -4305,6 +4446,7 @@ dateInput.addEventListener("input", watchSelectedDate);
 	            state.index = findViewIndex("calendar");
 	            track.style.transform = "";
 	            shell.style.height = "";
+                    activeViewObserver?.disconnect();
 	            syncActiveState();
 	            return;
 	          }
@@ -4357,7 +4499,7 @@ dateInput.addEventListener("input", watchSelectedDate);
 		        const commandPaletteItems = Array.from(document.querySelectorAll("[data-command-item]"));
 		        const commandPaletteCloseButtons = Array.from(document.querySelectorAll("[data-close-command-palette]"));
 	        const mobileSettingsButton = document.querySelector('[data-mobile-nav-button][data-target-view="settings"]');
-	        const mobileQuery = window.matchMedia("(max-width: 1050px)");
+	        const mobileQuery = window.matchMedia("(max-width: 700px)");
 	        let returnScrollY = 0;
 	        let lastOpenButton = null;
 
@@ -4493,11 +4635,10 @@ dateInput.addEventListener("input", watchSelectedDate);
 		        };
 
 		        const applyHelpSearch = (query) => {
-		          const normalized = (query || "").trim().toLowerCase();
-		          helpItems.forEach((item) => {
-		            const text = item.dataset.searchText || "";
-		            item.hidden = Boolean(normalized) && !text.includes(normalized);
-		          });
+		          const normalizeHelp = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+                  const normalized = normalizeHelp(query);
+                  helpItems.forEach(item => { item.hidden = Boolean(normalized) && !normalizeHelp(item.dataset.searchText || item.textContent).includes(normalized); });
+                  document.querySelectorAll("[data-settings-help-empty]").forEach(empty => { const scope=empty.parentElement; empty.hidden = !normalized || Array.from(scope.querySelectorAll("[data-settings-help-item]")).some(item=>!item.hidden); });
 		        };
 
 	        openButtons.forEach((button) => {
@@ -4887,6 +5028,7 @@ dateInput.addEventListener("input", watchSelectedDate);
         const searchInput = document.querySelector("[data-archived-client-search]");
         const items = [...document.querySelectorAll("[data-archived-client-item]")];
         const emptyState = document.querySelector("[data-archived-client-empty]");
+        const clientCount = document.querySelector("[data-archive-client-count]");
 
         if (!card || !toggleButton || !panel) {
           return;
@@ -4902,6 +5044,16 @@ dateInput.addEventListener("input", watchSelectedDate);
           setCollapsed(!card.classList.contains("is-collapsed"));
         });
 
+        const normalizeArchiveName = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+        const archiveHistorySummary = (rows, selectedPeriod) => {
+          let count=0, minutes=0;
+          rows.forEach(row=>{
+            const visible=!selectedPeriod || row.dataset.archivePeriodValue===selectedPeriod;
+            row.hidden=!visible;
+            if(visible){count++;minutes+=Math.max(0,Number(row.dataset.archiveWorkedMinutes)||0);}
+          });
+          return {count, hours: String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0")};
+        };
         items.forEach((item) => {
           const history = item.querySelector("[data-archived-history]");
           const historyToggle = item.querySelector("[data-archived-history-toggle]");
@@ -4912,16 +5064,23 @@ dateInput.addEventListener("input", watchSelectedDate);
             const nextVisible = history.hidden;
             history.hidden = !nextVisible;
             historyToggle.setAttribute("aria-expanded", String(nextVisible));
-            historyToggle.textContent = nextVisible ? "Masquer historique" : "Voir historique";
+            historyToggle.textContent = nextVisible ? "Masquer l’historique" : "Voir historique";
           });
+          const period=history.querySelector("[data-archive-period]");
+          const rows=Array.from(history.querySelectorAll("[data-archive-history-row]"));
+          const count=history.querySelector("[data-archive-history-count]");
+          const empty=history.querySelector("[data-archive-empty-history]");
+          const refresh=()=>{const result=archiveHistorySummary(rows,period?.value||"");if(count)count.textContent=result.count+" journée"+(result.count===1?"":"s")+" · "+result.hours+" h travaillées";if(empty)empty.hidden=result.count>0;};
+          period?.addEventListener("change",refresh);
+          refresh();
         });
 
         if (searchInput) {
           searchInput.addEventListener("input", () => {
-            const query = searchInput.value.trim().toLowerCase();
+            const query = normalizeArchiveName(searchInput.value);
             let visibleCount = 0;
             items.forEach((item) => {
-              const name = item.dataset.clientName || "";
+              const name = normalizeArchiveName(item.dataset.clientName);
               const visible = !query || name.includes(query);
               item.hidden = !visible;
               if (visible) {
@@ -4931,6 +5090,7 @@ dateInput.addEventListener("input", watchSelectedDate);
             if (emptyState) {
               emptyState.hidden = visibleCount > 0;
             }
+            if (clientCount) clientCount.textContent=visibleCount+" client"+(visibleCount===1?"":"s")+" affiché"+(visibleCount===1?"":"s")+" / "+items.length;
           });
         }
       })();
@@ -4958,6 +5118,6 @@ dateInput.addEventListener("input", watchSelectedDate);
       })();
       <% } %>
     </script>
-    <script src="/work-timer.js"></script>
+    <script src="/work-timer.js?v=20261224-saisie"></script>
   </body>
 </html>

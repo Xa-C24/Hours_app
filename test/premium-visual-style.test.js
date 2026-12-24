@@ -36,7 +36,7 @@ test("Premium stylesheet cache version is consistent across app and auth pages",
   for (const view of ["views/index.ejs", "views/login.ejs", "views/register.ejs", "views/forgot-password.ejs"]) {
     assert.match(read(view), new RegExp(`/style\\.css\\?v=${version}`), `${view} uses the refreshed stylesheet`);
   }
-  assert.match(read("public/sw.js"), /hours-static-v38/);
+  assert.match(read("public/sw.js"), /hours-static-v39/);
 });
 
 test("Premium button system covers app and auth controls with semantic and interaction states", () => {

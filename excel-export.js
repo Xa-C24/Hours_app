@@ -370,7 +370,7 @@ function styleHeaderBand(worksheet, client, options = {}) {
 function styleKpiStrip(worksheet, startRow, monthData) {
   const kpis = [
     { label: "HEURES TRAVAILLÉES", value: monthData.totalHHMM || "00:00" },
-    { label: "HEURES SUPPLÉMENTAIRES", value: monthData.totalOvertimeHHMM || "00:00" },
+    { label: "HEURES SUP. NETTES", value: monthData.totalOvertimeHHMM || "00:00" },
     { label: "RÉCUPÉRÉES", value: monthData.totalRecoveredHHMM || "00:00" },
     { label: "JOURNÉES TRAVAILLÉES", value: String(Number(monthData.workedDayCount || 0)) },
   ];
@@ -916,6 +916,7 @@ async function buildPeriodWorkbook({ client, monthData, userSettings = {}, authU
   styleDayTypeSummary(worksheet, 7, monthData.dayTypeCounts || {});
 
   const endTableRow = populatePeriodTable(worksheet, monthData);
+  worksheet.getCell("G8").note = "Sup. jour : dépassement avant compensation. Total semaine et période : net du lundi au dimanche, attribué à la période contenant le dimanche.";
   const bannerPlacement = addBrandBannerToWorksheet(workbook, worksheet, endTableRow + 1, 10);
   worksheet.pageSetup.printTitlesRow = `${WORKSHEET_HEADER_ROW}:${WORKSHEET_HEADER_ROW}`;
   worksheet.pageSetup.printArea = `A1:J${bannerPlacement.endRow}`;

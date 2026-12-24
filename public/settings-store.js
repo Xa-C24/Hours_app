@@ -306,10 +306,11 @@
   function buildStateLabel(entry, isoDate, todayIso) {
     if (entry) {
       if (entry.is_worked_day) {
+        const remote = String(entry.day_type || "").split("__").includes("remote");
         return {
-          tone: entry.under_target ? "partial" : "complete",
+          tone: remote ? "remote" : (entry.under_target ? "partial" : "complete"),
           emoji: entry.under_target ? "🟡" : "🟢",
-          label: entry.day_type_display || "Journée",
+          label: remote ? (entry.under_target ? "Télétravail · objectif non atteint" : "Télétravail") : (entry.day_type_display || "Journée"),
           meta: entry.day_type.includes("__") ? entry.day_type_display : Number(entry.overtime_minutes || 0) > 0
             ? `${formatMinutes(entry.target_minutes || 0)} + ${formatOvertimeLabel(entry.overtime_minutes)} sup`
             : (entry.worked_hhmm || ""),
@@ -565,7 +566,10 @@
         return;
       }
       if (key === "weeklyGoal" && element instanceof HTMLInputElement) {
-        const weeklyGoal = Math.max(0, Number(state.settings.weeklyGoal || (state.settings.dailyGoal * 5)));
+        const weeklyGoal = window.hoursWorkGoals.weekly(state.settings.dailyGoal, state.settings.workingDays);
+        const dayCount = window.hoursWorkGoals.count(state.settings.workingDays);
+        element.disabled = dayCount === 0;
+        element.max = String(dayCount * 24);
         element.value = String(Math.round((weeklyGoal / 60) * 100) / 100);
         return;
       }
@@ -781,9 +785,26 @@
     }
   }
 
+  function getPeriodNetOvertime(rows, periodStart, periodEnd, dailyGoal, fallback) {
+    if (!Array.isArray(rows) || !periodStart || !periodEnd) return Number(fallback || 0);
+    const totals = new Map();
+    for (const row of rows) {
+      const date = parseIsoDate(row.work_date);
+      if (!date) continue;
+      const monday = getWeekStart(date, "monday");
+      const sunday = formatIsoDate(addDays(monday, 6));
+      if (sunday < periodStart || sunday > periodEnd) continue;
+      const key = formatIsoDate(monday);
+      const target = Math.round(dailyGoal * window.hoursDayTypes.workedFraction(row.day_type));
+      totals.set(key, (totals.get(key) || 0) + Number(row.worked_minutes || 0) - target);
+    }
+    return Array.from(totals.values()).reduce((sum, minutes) => sum + Math.max(0, minutes), 0);
+  }
+
   function updateCockpit() {
-    const selectedDate = getSelectedDate();
-    const todayEntry = state.entries.find((entry) => entry.work_date === selectedDate) || null;
+    const selectedDate = bootstrap.dashboardDate || formatIsoDate(new Date());
+    const dashboardEntries = Array.isArray(bootstrap.dashboardEntries) ? bootstrap.dashboardEntries : state.entries;
+    const todayEntry = dashboardEntries.find((entry) => entry.work_date === selectedDate) || null;
     const dailyGoal = Math.max(0, Number(state.settings.dailyGoal || 0));
     const todayTarget = Math.round(dailyGoal * (todayEntry ? window.hoursDayTypes.workedFraction(todayEntry.day_type) : 1));
     const todayWorkedMinutes = todayEntry ? Number(todayEntry.worked_minutes || 0) : 0;
@@ -801,21 +822,15 @@
     );
 
     const selectedDateObject = parseIsoDate(selectedDate);
-    const weekStart = selectedDateObject ? getWeekStart(selectedDateObject, state.settings.firstDayOfWeek) : null;
+    const weekStart = selectedDateObject ? getWeekStart(selectedDateObject, "monday") : null;
     const weekEnd = weekStart ? addDays(weekStart, 6) : null;
     const weekEntries = weekStart && weekEnd
-      ? state.entries.filter((entry) => entry.work_date >= formatIsoDate(weekStart) && entry.work_date <= formatIsoDate(weekEnd))
+      ? dashboardEntries.filter((entry) => entry.work_date >= formatIsoDate(weekStart) && entry.work_date <= formatIsoDate(weekEnd))
       : [];
     const weekWorkedMinutes = weekEntries.reduce((sum, entry) => sum + Number(entry.worked_minutes || 0), 0);
-    const weekTargetMinutes = weekEntries.reduce((sum, entry) => sum + Number(entry.target_minutes || 0), 0);
+    const weekTargetMinutes = weekEntries.reduce((sum, entry) => sum + Math.round(dailyGoal * window.hoursDayTypes.workedFraction(entry.day_type)), 0);
     const weekBalanceMinutes = weekWorkedMinutes - weekTargetMinutes;
-    const accountingWeekStart = selectedDateObject
-      ? formatIsoDate(getWeekStart(selectedDateObject, "monday"))
-      : "";
-    const weekOvertimeMinutes = Math.max(
-      0,
-      Number(bootstrap.weeklyOvertimeByStart?.[accountingWeekStart] ?? (weekWorkedMinutes - weekTargetMinutes))
-    );
+    const weekOvertimeMinutes = Math.max(0, weekBalanceMinutes);
     const weekBalanceHHMM = formatMinutes(Math.abs(weekBalanceMinutes));
     setText("weekTotal", formatMinutes(weekWorkedMinutes));
     setText("weekOvertime", formatMinutes(weekOvertimeMinutes));
@@ -829,13 +844,13 @@
     );
 
     const monthWorkedMinutes = state.entries.reduce((sum, entry) => sum + Number(entry.worked_minutes || 0), 0);
-    const monthWorkedDays = state.entries.reduce((sum, entry) => sum + window.hoursDayTypes.workedFraction(entry.day_type), 0);
-    const monthTargetMinutes = monthWorkedDays * dailyGoal;
-    const monthOvertimeMinutes = Number(bootstrap.totalOvertimeMinutes || 0);
+    const monthTargetMinutes = state.entries.reduce((sum, entry) => sum + Math.round(dailyGoal * window.hoursDayTypes.workedFraction(entry.day_type)), 0);
+    const monthOvertimeMinutes = getPeriodNetOvertime(bootstrap.calendarAccountingEntries, bootstrap.payPeriodStartDate, bootstrap.payPeriodEndDate, dailyGoal, bootstrap.totalOvertimeMinutes);
     const monthRemainingMinutes = Math.max(0, monthTargetMinutes - monthWorkedMinutes);
     const monthProgress = monthTargetMinutes > 0
       ? Math.max(0, Math.min(100, Math.round((monthWorkedMinutes / monthTargetMinutes) * 100)))
       : 0;
+    setText("monthWorked", formatMinutes(monthWorkedMinutes));
     setText("monthTarget", formatMinutes(monthTargetMinutes));
     setText("monthProgress", `${monthProgress}%`);
     setText("monthOvertime", formatMinutes(monthOvertimeMinutes));
@@ -895,14 +910,20 @@
 
     const todayIso = formatIsoDate(new Date());
     const selectedDate = getSelectedDate();
-    const firstDay = state.settings.firstDayOfWeek === "sunday" ? "sunday" : "monday";
+    // The accounting rows always match the server Monday–Sunday week and its detail dialog.
+    const firstDay = "monday";
     const weekdayLabels = firstDay === "sunday"
       ? ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"]
       : ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
     const gridStart = getWeekStart(startDate, firstDay);
     const gridEnd = addDays(getWeekStart(endDate, firstDay), 6);
-    const entryMap = new Map(state.entries.map((entry) => [entry.work_date, entry]));
+    const fullEntries = Array.isArray(bootstrap.calendarAccountingEntries) ? bootstrap.calendarAccountingEntries : state.entries;
+    const dailyGoal = Math.max(0, Number(state.settings.dailyGoal || 0));
+    const entryMap = new Map(fullEntries.map(entry => {
+      const target = Math.round(dailyGoal * window.hoursDayTypes.workedFraction(entry.day_type));
+      return [entry.work_date, { ...entry, target_minutes:target, under_target:Number(entry.worked_minutes||0)<target, overtime_minutes:Math.max(0,Number(entry.worked_minutes||0)-target) }];
+    }));
 
     let weekdaysHtml = '<div class="calendar-weekdays" aria-hidden="true">';
     weekdayLabels.forEach((label) => {
@@ -925,10 +946,7 @@
       const weekEndIso = formatIsoDate(weekEndDate);
       const weekNumber = getIsoWeekNumber(weekEndDate);
       const isEmptyFutureWeek = weekStartIso > todayIso && weekWorkedMinutes === 0;
-      const weekOvertimeMinutes = Math.max(
-        0,
-        Number(bootstrap.weeklyOvertimeByStart?.[weekStartIso] ?? (weekWorkedMinutes - weekTargetMinutes))
-      );
+      const weekOvertimeMinutes = Math.max(0, weekWorkedMinutes - weekTargetMinutes);
       const summaryHtml = `
         <aside
           class="calendar-week-total-card${isEmptyFutureWeek ? " is-empty-future" : ""}"
@@ -955,16 +973,16 @@
     for (let cursor = new Date(gridStart), dayIndex = 0; cursor <= gridEnd; cursor = addDays(cursor, 1), dayIndex += 1) {
       const isoDate = formatIsoDate(cursor);
       const isInPeriod = cursor >= startDate && cursor <= endDate;
+      const entry = entryMap.get(isoDate) || null;
+      weekWorkedMinutes += Number(entry?.worked_minutes || 0);
+      weekTargetMinutes += Number(entry?.target_minutes || 0);
       if (!isInPeriod) {
-        gridHtml += `<div class="calendar-day-filler" aria-hidden="true"><span>${cursor.getDate()}</span></div>`;
+        gridHtml += `<div class="calendar-day-filler" title="Hors période, inclus dans la semaine"><span>${cursor.getDate()}</span>${entry ? `<small>${escapeCalendarHtml(entry.worked_hhmm || formatMinutes(entry.worked_minutes))}</small>` : ""}</div>`;
         if ((dayIndex + 1) % 7 === 0) {
           gridHtml += appendWeekSummary(cursor);
         }
         continue;
       }
-      const entry = entryMap.get(isoDate) || null;
-      weekWorkedMinutes += Number(entry?.worked_minutes || 0);
-      weekTargetMinutes += Number(entry?.target_minutes || 0);
       const stateLabel = buildStateLabel(entry, isoDate, todayIso);
       const isToday = isoDate === todayIso;
       const isSelected = isoDate === selectedDate;
@@ -1006,6 +1024,8 @@
           data-day-type="${entry ? entry.day_type || "" : (stateLabel.tone === "weekend" ? "weekend" : "empty")}"
           data-state-tone="${stateLabel.tone}"
           aria-pressed="${isSelected ? "true" : "false"}"
+          ${isToday ? 'aria-current="date"' : ""}
+          aria-haspopup="dialog"
           data-hover-tooltip="${escapeHtmlAttribute(tooltipText)}"
           aria-label="${dateLabel} - ${stateLabel.label}${durationLabel.text ? ` - ${durationLabel.text}` : ""}"
         >
@@ -1016,9 +1036,10 @@
           <div class="calendar-day-card-body">
             <strong class="calendar-day-duration">${durationLabel.html || " "}</strong>
             <span class="calendar-day-state">
-              <span aria-hidden="true">${stateLabel.emoji}</span>
-              <span>${stateLabel.meta || stateLabel.label}</span>
+              <span aria-hidden="true"${stateLabel.tone === "remote" ? ' class="calendar-remote-dot"' : ""}>${stateLabel.tone === "remote" ? "" : stateLabel.emoji}</span>
+              <span>${stateLabel.label}</span>
             </span>
+            ${stateLabel.meta && stateLabel.meta !== stateLabel.label ? `<small class="calendar-day-detail">${escapeCalendarHtml(stateLabel.meta)}</small>` : ""}
           </div>
           <div class="calendar-day-preview" role="tooltip">
             <strong>${dateLabel}</strong>
@@ -1060,6 +1081,8 @@
     applyFontSize(state.settings.fontSize || "comfort");
     root.dataset.compact = state.settings.compactMode ? "true" : "false";
     syncControls();
+    document.querySelectorAll("[data-settings-daily-goal-display]").forEach(el => {el.textContent = formatMinutes(state.settings.dailyGoal);});
+    document.querySelectorAll("[data-settings-weekly-goal-note]").forEach(el => { const n=window.hoursWorkGoals.count(state.settings.workingDays); el.textContent=n ? `Objectif : ${formatMinutes(window.hoursWorkGoals.weekly(state.settings.dailyGoal,state.settings.workingDays)).replace(":"," h ")} sur ${n} jour${n>1?"s":""} par semaine (arrondi à la minute).` : "Sélectionnez des jours dans Travail pour définir un objectif hebdomadaire."; });
     syncProfileSurface();
     updateEntryDefaults(previous);
     updateCockpit();
@@ -1107,10 +1130,11 @@
       throw new Error(`Unable to persist settings: ${response.status}`);
     }
     const data = await response.json();
-    return data && data.settings ? data.settings : state.settings;
+    if (!data || !data.settings || typeof data.settings !== "object" || Array.isArray(data.settings)) throw new Error("Réponse de sauvegarde invalide");
+    return data.settings;
   }
 
-  function savePatch(patch) {
+  function savePatch(patch, {silentSuccess=false} = {}) {
     const runSave = async () => {
       const optimisticSettings = { ...state.settings, ...patch };
       if (patch.notifications) {
@@ -1122,7 +1146,7 @@
       applySettings(optimisticSettings, state.settings);
       const persistedSettings = await persistSettings(patch, false);
       applySettings(persistedSettings, optimisticSettings);
-      emitToast({
+      if (!silentSuccess) emitToast({
         type: "success",
         message: "Préférences sauvegardees",
       });
@@ -1198,7 +1222,9 @@
     const subkey = element.dataset.settingSubkey || "";
     if (key === "workingDays") {
       const group = element.closest(".working-days");
-      return group ? { workingDays: Array.from(group.querySelectorAll('input[data-setting-key="workingDays"]:checked'), input => Number(input.value)).sort() } : null;
+      if (!group) return null;
+      const workingDays = Array.from(group.querySelectorAll('input[data-setting-key="workingDays"]:checked'), input => Number(input.value)).sort();
+      return { workingDays, weeklyGoal: window.hoursWorkGoals.weekly(state.settings.dailyGoal, workingDays) };
     }
     if (!key) {
       return null;
@@ -1214,6 +1240,7 @@
       const dailyGoal = parseMinutes(element.value, state.settings.dailyGoal);
       return {
         dailyGoal,
+        weeklyGoal: window.hoursWorkGoals.weekly(dailyGoal, state.settings.workingDays),
         defaultEndTime: getDefaultEndTimeForGoal(
           state.settings.defaultStartTime,
           dailyGoal,
@@ -1223,12 +1250,9 @@
       };
     }
     if (key === "weeklyGoal" && element instanceof HTMLInputElement) {
-      const hours = Number(String(element.value).trim().replace(",", "."));
-      if (!Number.isFinite(hours)) {
-        return null;
-      }
-      const weeklyGoal = Math.max(60, Math.min(7 * 24 * 60, Math.round(hours * 60)));
-      const dailyGoal = Math.round(weeklyGoal / 5);
+      const goal = window.hoursWorkGoals.fromWeekly(element.value, state.settings.workingDays);
+      if (!goal) return null;
+      const {weeklyGoal,dailyGoal}=goal;
       return {
         weeklyGoal,
         dailyGoal,
@@ -1252,6 +1276,34 @@
     return null;
   }
 
+  // A persistent, contextual status complements the brief toast. Only server confirmation marks a save complete.
+  const sectionSaveVersions = new WeakMap();
+  const statusText = {idle:"Enregistrement automatique",manual:"Modifier puis enregistrer",dirty:"Modifications non enregistrées",saving:"Enregistrement…",saved:"Enregistré ✓",error:"Non enregistré — réessayez"};
+  function sectionFeedback(section, status) {
+    if (!section) return;
+    const node=section.querySelector("[data-settings-save-status]");
+    if (!node) return;
+    node.dataset.state=status;
+    node.textContent=statusText[status];
+  }
+  document.querySelectorAll(".settings-v2-panel[data-settings-section], .settings-mobile-section[data-settings-section]").forEach(section=>{
+    if(!["profile","work","goals","appearance","notifications"].includes(section.dataset.settingsSection))return;
+    const status=document.createElement("p");status.className="settings-save-status";status.dataset.settingsSaveStatus="";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+    const header=section.querySelector(".settings-panel-head")||section.querySelector("h3");
+    if(header)header.after(status);else section.prepend(status);
+    sectionFeedback(section,section.hasAttribute("data-settings-form")?"manual":"idle");
+  });
+  document.addEventListener("input", event=>{
+    const target=event.target;
+    if(!(target instanceof HTMLElement)||!target.matches("[data-setting-key]"))return;
+    const section=target.closest("[data-settings-form]");if(section) { sectionSaveVersions.set(section,(sectionSaveVersions.get(section)||0)+1);sectionFeedback(section,"dirty"); }
+  });
+  async function saveWithSectionFeedback(patch,section){
+    const version=(section&&sectionSaveVersions.get(section)||0)+1;if(section)sectionSaveVersions.set(section,version);
+    sectionFeedback(section,"saving");
+    try {const result=await savePatch(patch,{silentSuccess:!!section});if(!section||sectionSaveVersions.get(section)===version)sectionFeedback(section,"saved");return result;}
+    catch(error){if(!section||sectionSaveVersions.get(section)===version)sectionFeedback(section,"error");throw error;}
+  }
   document.addEventListener("change", async (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement) || !target.matches("[data-setting-key]")) {
@@ -1261,18 +1313,20 @@
       return;
     }
     if (target.closest("[data-settings-form]")) {
+      const section=target.closest("[data-settings-form]");
+      sectionSaveVersions.set(section,(sectionSaveVersions.get(section)||0)+1);
+      sectionFeedback(section,"dirty");
       return;
     }
+    const section=target.closest("[data-settings-section]");
     const patch = buildPatchFromControl(target);
-    if (!patch) {
-      return;
-    }
+    if (!patch) { sectionFeedback(section,"error"); return; }
     const optimisticSettings = { ...state.settings, ...patch };
     if (patch.notifications) {
       optimisticSettings.notifications = patch.notifications;
     }
     try {
-      await savePatch(patch);
+      await saveWithSectionFeedback(patch,section);
     } catch (error) {
       console.error(error);
       emitToast({
@@ -1309,7 +1363,7 @@
         return;
       }
       try {
-        await savePatch(patch);
+        await saveWithSectionFeedback(patch,section);
       } catch (error) {
         console.error(error);
         emitToast({ type: "error", message: "Impossible d'enregistrer cette section" });
@@ -1319,6 +1373,7 @@
 
     const resetButton = event.target instanceof HTMLElement ? event.target.closest("[data-settings-reset]") : null;
     if (resetButton) {
+      if (!window.confirm("Réinitialiser les préférences ? Vos clients et journées seront conservés.")) return;
       try {
         await resetSettings();
       } catch (error) {
