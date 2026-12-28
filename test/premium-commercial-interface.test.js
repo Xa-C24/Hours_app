@@ -17,6 +17,10 @@ test("login presents Premium without changing the existing login form", async ()
   });
 
   assert.match(html, /form action="\/login" method="post"/);
+  assert.match(html, /role="tab" id="login-connexion-tab" aria-selected="true"/);
+  assert.match(html, /role="tab" id="login-premium-tab" aria-selected="false"/);
+  assert.match(html, /data-login-panel="premium" hidden>/);
+  assert.match(html, /data-login-panel="login">/);
   assert.match(html, /name="_csrf" value="csrf-fixture"/);
   assert.match(html, /Créer mon compte gratuit/);
   assert.match(html, /href="\/register"/);

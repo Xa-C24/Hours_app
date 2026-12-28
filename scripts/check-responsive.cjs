@@ -104,14 +104,15 @@ let server,edge,ws;
    };
    await choose('entry');
    for(const [name,dx,dy,expected] of [
-    ['gauche : Saisie vers Accueil',-155,0,'dashboard'],
-    ['gauche : Accueil vers Agenda',-155,0,'calendar'],
-    ['droite : Agenda vers Accueil',155,0,'dashboard'],
-    ['droite : Accueil vers Saisie',155,0,'entry'],
-    ['bord droit : pas de retour cyclique',155,0,'entry'],
-    ['vertical : aucun changement',0,120,'entry'],
-    ['geste court : aucun changement',-30,0,'entry']
-   ]){const before=await active();await drag(dx,dy);const after=await active();swipes.push({name,before,after,expected,ok:after===expected});}
+    ['gauche : Saisie vers Agenda',-155,0,'calendar'],
+    ['droite : Agenda vers Saisie',155,0,'entry'],
+    ['droite : Saisie vers Aujourd’hui',155,0,'dashboard'],
+    ['gauche : Aujourd’hui vers Saisie',-155,0,'entry'],
+    ['droite : Saisie vers Aujourd’hui',155,0,'dashboard'],
+    ['bord droit : pas de retour cyclique',155,0,'dashboard'],
+    ['vertical : aucun changement',0,120,'dashboard'],
+    ['geste court : aucun changement',-30,0,'dashboard']
+       ]){const before=await active();await drag(dx,dy);const after=await active();swipes.push({name,before,after,expected,ok:after===expected});}
    continue;
   }
 

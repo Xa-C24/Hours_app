@@ -50,6 +50,7 @@ test("head declares iOS and desktop PWA integration tags", () => {
   assert.match(view, /<link rel="manifest" href="\/manifest\.json" \/>/);
   assert.match(view, /<link rel="stylesheet" href="\/style\.css\?v=hours-premium-v4-13-20261202&amp;dashboard=20261224-settings-polish2" \/>/);
   assert.match(view, /<link rel="stylesheet" href="\/liquid-luxury\.css\?v=liquid-luxury-1" \/>/);
+  assert.match(view, /<link rel="stylesheet" href="\/mobile-simple\.css\?v=20261228-5" \/>/);
 });
 
 test("pwa icon files exist with the expected dimensions", () => {

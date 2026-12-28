@@ -13,13 +13,17 @@
     <%- include("partials/auth-theme-init") %>
     <link rel="stylesheet" href="/style.css?v=hours-premium-v4-13-20261202" />
     <link rel="stylesheet" href="/liquid-luxury.css?v=liquid-luxury-1" />
-    <link rel="stylesheet" href="/auth-ui.css?v=m03-f1-1" />
+    <link rel="stylesheet" href="/auth-ui.css?v=m03-f1-3" />
   </head>
   <body class="auth-premium-page">
     <main class="login-page">
       <div class="login-shell">
         <div class="login-topbar"><%- include("partials/auth-appearance", { idSuffix: "Login" }) %></div>
-        <section class="login-card login-card-header-centered login-card-premium">
+        <nav class="login-tabs" role="tablist" aria-label="Accès à Hours App" data-login-tabs>
+          <button type="button" class="login-tab" role="tab" id="login-connexion-tab" aria-selected="true" aria-controls="login-connexion-panel" data-login-tab="login">Connexion</button>
+          <button type="button" class="login-tab" role="tab" id="login-premium-tab" aria-selected="false" aria-controls="login-premium-panel" tabindex="-1" data-login-tab="premium">Premium</button>
+        </nav>
+        <section class="login-card login-card-header-centered login-card-premium" id="login-connexion-panel" role="tabpanel" aria-labelledby="login-connexion-tab" data-login-panel="login">
           <h1>Connexion</h1>
           <p class="login-subtitle">Accédez à votre espace de suivi des heures.</p>
           <%- include("partials/auth-feedback", { message: success, kind: "success", id: "auth-success" }) %>
@@ -36,7 +40,7 @@
             { text: "Besoin d’aide ?", label: "Contacter le support technique", href: "mailto:xperienceweb@protonmail.com" },
           ] }) %>
         </section>
-<section class="premium-offer-card auth-premium-offer" aria-labelledby="loginPremiumOfferTitle">
+<section class="premium-offer-card auth-premium-offer" id="login-premium-panel" role="tabpanel" aria-labelledby="login-premium-tab" data-login-panel="premium" hidden>
           <div class="premium-offer-card-head">
             <div><span class="section-eyebrow">Pour aller plus loin</span><h2 id="loginPremiumOfferTitle">Hours App Premium</h2></div>
             <p class="premium-offer-price"><strong><%= premiumOffer.monthlyPrice %></strong><span>/ mois</span></p>
@@ -58,7 +62,7 @@
     <%- include("partials/premium-offer-dialog") %>
     <script src="/theme.js"></script>
     <script src="/login-appearance.js" defer></script>
-    <script src="/auth-ui.js" defer></script>
+    <script src="/auth-ui.js?v=login-tabs-1" defer></script>
     <script>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", () => {
