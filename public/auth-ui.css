@@ -57,8 +57,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .auth-premium-page .password-field [data-password-toggle] {
-    display: none;
+  .auth-premium-page .password-field button[data-password-toggle] {
+    /* The global appearance rules style all buttons, including this fallback. */
+    display: none !important;
   }
 }
 

@@ -77,16 +77,16 @@ test("auth styles cover narrow screens, keyboard focus and reduced motion", () =
 
 test("new shared auth assets are included in a fresh service-worker cache", () => {
   const sw = read("public/sw.js");
-  assert.match(sw, /hours-static-v44/);
+  assert.match(sw, /hours-static-v45/);
   assert.match(sw, /"\/auth-ui\.css"/);
   assert.match(sw, /"\/auth-ui\.js"/);
 });
 
 test("password visibility keeps the native Edge eye without removing the fallback on other browsers", () => {
   const css = read("public/auth-ui.css");
-  assert.match(css, /@supports selector\(input::-ms-reveal\)\s*\{[\s\S]*?\.password-field\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}[\s\S]*?\[data-password-toggle\]\s*\{\s*display: none;/);
+  assert.match(css, /@supports selector\(input::-ms-reveal\)\s*\{[\s\S]*?\.password-field\s*\{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}[\s\S]*?\[data-password-toggle\]\s*\{[\s\S]*?display: none !important;/);
   assert.match(read("views/partials/auth-field.ejs"), /data-password-toggle/);
   for (const view of ["login","register","forgot-password"]) {
-    assert.match(read("views/" + view + ".ejs"), /auth-ui\.css\?v=m03-f1-4/);
+    assert.match(read("views/" + view + ".ejs"), /auth-ui\.css\?v=m03-f1-5/);
   }
 });
