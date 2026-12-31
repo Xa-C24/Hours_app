@@ -1279,11 +1279,11 @@
 }
 
 :root[data-style="retro"] h1 {
-  font-size: clamp(0.92rem, 0.8rem + 0.46vw, 1.26rem);
+  font-size: clamp(0.86rem, 0.75rem + 0.4vw, 1.13rem);
 }
 
 :root[data-style="retro"] h2 {
-  font-size: clamp(1.02rem, 0.88rem + 0.5vw, 1.32rem);
+  font-size: clamp(0.92rem, 0.80rem + 0.44vw, 1.19rem);
 }
 
 :root[data-style="retro"] .page-header,
@@ -1352,7 +1352,7 @@
 }
 
 :root[data-style="retro"] .home-premium-page .page-header h1 {
-  font-size: clamp(0.92rem, 0.8rem + 0.46vw, 1.26rem);
+  font-size: clamp(0.86rem, 0.75rem + 0.4vw, 1.13rem);
   line-height: 1.12;
 }
 
@@ -13132,7 +13132,7 @@ body.has-command-palette {
 
 /* A compact type scale keeps the pixel interface elegant instead of noisy. */
 :root[data-style="retro"] body {
-  font-size: 0.82rem;
+  font-size: 0.78rem;
 }
 
 :root[data-style="retro"] .cockpit-panel h3,
@@ -13357,7 +13357,7 @@ body.has-command-palette {
 
 /* Smaller pixel typography keeps authentication screens light and readable. */
 :root[data-style="retro"] .auth-premium-page .login-card-premium h1 {
-  font-size: clamp(1rem, 0.85rem + 0.5vw, 1.25rem);
+  font-size: clamp(0.92rem, 0.78rem + 0.43vw, 1.12rem);
   font-weight: 400;
   letter-spacing: 0;
   line-height: 1.5;

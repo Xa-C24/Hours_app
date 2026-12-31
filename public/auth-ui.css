@@ -304,3 +304,48 @@ html[data-style] .auth-premium-page .login-tabs .login-tab[aria-selected="true"]
 html[data-style] .auth-premium-page [data-login-panel][hidden] {display:none!important}
 html[data-style] .auth-premium-page .auth-premium-offer[data-login-panel] {margin-top:0;width:100%;box-sizing:border-box}
 @media (max-width:700px) {html[data-style] .auth-premium-page .login-tabs {margin-bottom:.55rem}}
+
+/* Rétro Gaming: pixel glyphs need less visual weight than regular type.
+   Keep the existing field heights and touch targets. */
+:root[data-style="retro"] body.auth-premium-page .login-tabs .login-tab {
+  font-size: 0.74rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+:root[data-style="retro"] body.auth-premium-page .login-topbar .login-appearance-select .app-custom-select-trigger,
+:root[data-style="retro"] body.auth-premium-page .login-topbar .login-appearance-select .app-custom-select-option {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+:root[data-style="retro"] body.auth-premium-page .login-topbar .login-appearance-select [data-custom-select-label] {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  line-height: 1.4;
+}
+:root[data-style="retro"] body.auth-premium-page .login-card-premium .login-subtitle {
+  font-size: 0.62rem;
+}
+:root[data-style="retro"] body.auth-premium-page .auth-feedback {
+  font-size: 0.68rem;
+  line-height: 1.75;
+}
+:root[data-style="retro"] body.auth-premium-page .login-form input {
+  font-size: 0.60rem;
+}
+:root[data-style="retro"] body.auth-premium-page .login-form button[type="submit"] {
+  font-size: 0.66rem;
+}
+@media (max-width: 700px) {
+  :root[data-style="retro"] body.auth-premium-page .login-topbar .login-appearance-select .app-custom-select-trigger,
+  :root[data-style="retro"] body.auth-premium-page .login-topbar .login-appearance-select .app-custom-select-option {
+    font-size: 0.74rem;
+  }
+  :root[data-style="retro"] body.auth-premium-page .auth-feedback {
+    font-size: 0.75rem;
+  }
+  /* Preserve the mobile 16px input baseline to avoid iOS focus zoom. */
+  :root[data-style="retro"] body.auth-premium-page .login-form input {
+    font-size: 1rem;
+  }
+}
