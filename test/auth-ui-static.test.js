@@ -77,7 +77,7 @@ test("auth styles cover narrow screens, keyboard focus and reduced motion", () =
 
 test("new shared auth assets are included in a fresh service-worker cache", () => {
   const sw = read("public/sw.js");
-  assert.match(sw, /hours-static-v49/);
+  assert.match(sw, /hours-static-v50/);
   assert.match(sw, /"\/auth-ui\.css"/);
   assert.match(sw, /"\/auth-ui\.js"/);
 });
@@ -91,7 +91,7 @@ test("password fields use one consistent inline eye and suppress Edge's native d
   const script = read("public/auth-ui.js");
   assert.match(script, /toggle\.dataset\.passwordVisible = String\(visible\)/);
   for (const view of ["login","register","forgot-password"]) {
-    assert.match(read("views/" + view + ".ejs"), /auth-ui\.css\?v=m03-f1-7/);
+    assert.match(read("views/" + view + ".ejs"), /auth-ui\.css\?v=m03-f1-8/);
     assert.match(read("views/" + view + ".ejs"), /auth-ui\.js\?v=password-eye-2/);
   }
 });
@@ -103,4 +103,12 @@ test("Rétro Gaming keeps its stored key and has a dedicated compact auth type s
   const css = read("public/auth-ui.css");
   assert.match(css, /:root\[data-style="retro"\] body\.auth-premium-page \.login-tabs \.login-tab \{\s*font-size: 0\.74rem;/);
   assert.match(css, /:root\[data-style="retro"\] body\.auth-premium-page \.auth-feedback \{\s*font-size: 0\.68rem;/);
+});
+
+test("auth navigation links remain directly clickable and the recovery code can wrap", () => {
+  const links = read("views/partials/auth-navigation.ejs");
+  assert.doesNotMatch(links, /data-ripple/);
+  const css = read("public/auth-ui.css");
+  assert.match(css, /\.auth-navigation-item a \{\s*display: inline-block;/);
+  assert.match(css, /\.recovery-code-value \{\s*white-space: normal;\s*overflow-wrap: anywhere;/);
 });

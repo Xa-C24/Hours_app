@@ -120,6 +120,14 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     const calendar = await get("/api/v1/calendar"+q);
     assert.equal(calendar.status,200);
     assert.deepEqual((await calendar.json()).data.calendar.weeklyOvertimeByStart,{});
+    // Mobile and web must both use the same personalized work-day target.
+    assert.equal((await post("/api/settings",{dailyGoal:480})).status,200);
+    const webGoal = await (await get("/api/entries/month"+q)).json();
+    const mobileGoal = (await (await get("/api/v1/calendar"+q)).json()).data.calendar;
+    assert.equal(webGoal.entries.find(e=>e.work_date===day).target_minutes,480);
+    assert.equal(mobileGoal.entries.find(e=>e.work_date===day).target_minutes,480);
+    assert.equal(mobileGoal.totalOvertimeMinutes,webGoal.totalOvertimeMinutes);
+
     const backup = await post("/account-backup/create",{});
     assert.equal(backup.status,200);
     const backupInfo=await backup.json();

@@ -1574,7 +1574,7 @@ app.use(
     authenticateCredentials,
     createMobileAuthToken,
     getClientSelection,
-    getMonthData,
+    getMonthData: async (username, clientId, month) => getMonthData(username, clientId, month, (await getUserSettings(username)).dailyGoal),
     canViewMonth: async (username, month) => (await getFreemiumPolicy(username)).canView(month),
     getMobileAuthTokenByHash: (tokenHash) => db.getMobileAuthTokenByHash(tokenHash),
     getUserByUsername: (username) => db.getUserByUsername(username),

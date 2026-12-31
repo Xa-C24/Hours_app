@@ -129,6 +129,8 @@
 }
 
 .auth-navigation-item a {
+  display: inline-block;
+  max-width: 100%;
   color: var(--link, var(--primary, #145f9f));
   font-weight: 700;
   text-underline-offset: 0.18em;
@@ -396,4 +398,12 @@ html[data-style] .auth-premium-page .auth-premium-offer[data-login-panel] {margi
 }
 :root[data-style] body.auth-premium-page .password-toggle[data-password-visible="true"] [data-password-slash] {
   display: initial;
+}
+
+/* Recovery code is shown once; never crop it on narrow displays. */
+.auth-premium-page .recovery-code-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  line-height: 1.5;
 }

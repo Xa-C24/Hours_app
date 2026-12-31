@@ -1,5 +1,5 @@
 <nav class="auth-navigation" aria-label="Navigation des parcours d’authentification">
   <% (links || []).forEach((link) => { %>
-  <p class="auth-navigation-item"><%= link.text %> <a href="<%= link.href %>" data-ripple><%= link.label %></a></p>
+  <p class="auth-navigation-item"><%= link.text %> <a href="<%= link.href %>"><%= link.label %></a></p>
   <% }); %>
 </nav>
