@@ -1,4 +1,4 @@
-FROM node:20-bookworm-slim
+FROM node:24-bookworm-slim
 
 WORKDIR /app
 
@@ -12,6 +12,11 @@ COPY db-postgres.js ./
 COPY settings.js ./
 COPY excel-export.js ./
 COPY pdf-export.js ./
+COPY services ./services
+COPY routes ./routes
+COPY schema.sql ./
+COPY scripts ./scripts
+COPY design-lab ./design-lab
 COPY views ./views
 COPY public ./public
 COPY assets/fonts ./assets/fonts
