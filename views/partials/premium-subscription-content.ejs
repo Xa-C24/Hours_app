@@ -15,6 +15,13 @@
       <button type="submit" class="premium-subscribe-button">Tester l&rsquo;abonnement</button>
     </form>
   <% } %>
+  <% if (typeof stripeTestHasPortal !== "undefined" && stripeTestHasPortal) { %>
+    <form method="post" action="/billing/test/portal">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <button type="submit" class="button-link button-neutral">Gérer ou résilier mon abonnement de test</button>
+    </form>
+    <p>La résiliation prend effet à la fin de la période payée. Vos heures restent conservées.</p>
+  <% } %>
 <% } else { %>
 <div class="premium-subscription-content">
   <div class="premium-billing-notice" role="status">
@@ -33,8 +40,8 @@
       <li><span aria-hidden="true">✓</span> Suivi et historique complets des heures</li>
       <li><span aria-hidden="true">✓</span> Salaire estimé et taux horaire</li>
       <li><span aria-hidden="true">✓</span> Analyses détaillées des heures supplémentaires</li>
-      <li><span aria-hidden="true">✓</span> Rapports PDF et classeurs Excel</li>
-      <li><span aria-hidden="true">✓</span> Export CSV, toutes les couleurs et tous les styles</li>
+      <li><span aria-hidden="true">✓</span> Rapports PDF et classeurs Excel illimités</li>
+      <li><span aria-hidden="true">✓</span> Exports CSV illimités, toutes les couleurs et tous les styles</li>
     </ul>
     <button type="button" class="premium-subscribe-button" data-premium-offer-open data-ripple>S’abonner</button>
     <p class="premium-plan-footnote">Le paiement Premium n'est pas encore activé.</p>

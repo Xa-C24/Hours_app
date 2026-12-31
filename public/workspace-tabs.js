@@ -727,6 +727,11 @@
     const exportLinks = Array.from(document.querySelectorAll('.month-form a[href^="/export."]'));
     const periodExportMenu = document.querySelector("[data-period-export-menu]");
     const periodExportContext = document.querySelector("[data-period-export-context]");
+    const allowedExports = periodExportMenu?.querySelector("[data-period-export-allowed]");
+    const lockedExports = periodExportMenu?.querySelector("[data-period-export-locked]");
+    const historyEarliestPeriod = bootstrap.historyEarliestPeriod || "";
+    const historyMessage = "Historique gratuit limité aux 3 dernières périodes de paie. Retrouvez les anciennes heures en Premium.";
+    const periodIsAccessible = month => !historyEarliestPeriod || month >= historyEarliestPeriod;
     if (periodExportMenu) {
       document.addEventListener("click", event => { if (!periodExportMenu.contains(event.target)) periodExportMenu.open = false; });
       periodExportMenu.addEventListener("keydown", event => { if (event.key === "Escape" && periodExportMenu.open) { periodExportMenu.open = false; periodExportMenu.querySelector("summary")?.focus(); } });
@@ -826,6 +831,9 @@
     }
 
     function syncExportLinks(monthValue) {
+      const allowed = bootstrap.premiumFeaturesAvailable !== false || (monthValue === bootstrap.firstExportPeriod && periodIsAccessible(monthValue));
+      if (allowedExports) allowedExports.hidden = !allowed;
+      if (lockedExports) lockedExports.hidden = allowed;
       if (periodExportContext) {
         const monthData = monthCache.get(activeClientId, monthValue);
         const bounds = mobilePayPeriodBounds(monthValue, monthData);
@@ -1118,6 +1126,7 @@
       const bounds = mobilePayPeriodBounds(state.activeMonth,getCurrentMonthData());
       const nextMonth = bounds && nextIsoDate >= bounds.start && nextIsoDate <= bounds.end ? state.activeMonth : mobilePayPeriodMonthForDate(nextIsoDate);
       if (!nextMonth) return;
+      if (!periodIsAccessible(nextMonth)) { showFeedback(historyMessage); return; }
       await ensureMonthLoaded(nextMonth);
       state.selectedDate = nextIsoDate;
       state.activeMonth = nextMonth;
@@ -1134,6 +1143,7 @@
       if (!/^\d{4}-\d{2}$/.test(nextMonth || "")) {
         return;
       }
+      if (!periodIsAccessible(nextMonth)) { showFeedback(historyMessage); return; }
       await ensureMonthLoaded(nextMonth);
       state.activeMonth = nextMonth;
       state.selectedDate = clampMobileDateToPeriod(preferredDate,nextMonth,getCurrentMonthData());

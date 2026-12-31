@@ -13,6 +13,7 @@ async function review(entries, options = {}) {
   const render = vm.runInNewContext(`${renderSource}\nrenderIndex;`, {
     getUserSettings: async () => ({ dailyGoal: 420, defaultStartTime: "09:00", defaultEndTime: "17:00", defaultPause: 60 }),
     normalizeMonth: value => value || "2026-10",
+    getFreemiumPolicy: async () => require("../services/freemium-policy").createFreemiumPolicy({premiumFeaturesAvailable:true}),
     getClientSelection: async () => ({ clients: [{ id: 1 }], selectedClient: { id: 1 } }),
     getArchivedClientHistory: async () => [],
     getMonthData: async () => ({ entries, salaryAmountCents: null }),

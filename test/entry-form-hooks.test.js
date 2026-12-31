@@ -139,7 +139,7 @@ test("month selection submits the existing GET form once and restores the pay pe
 
   assert.match(view, /<form action="\/" method="get" class="month-form" data-month-auto-submit>/);
   assert.match(view, /<input type="hidden" name="clientId" value="<%= _selectedClientId %>" \/>/);
-  assert.match(view, /<input id="month" name="month" type="month" required value="<%= selectedMonth %>" aria-describedby="monthLoadingStatus" \/>/);
+  assert.match(view, /<input id="month" name="month" type="month" required value="<%= selectedMonth %>" <% if \(_historyMin\) \{ %>min="<%= _historyMin %>"<% \} %> aria-describedby="monthLoadingStatus" \/>/);
   assert.doesNotMatch(view, /<button type="submit" data-ripple>Afficher<\/button>/);
   assert.match(view, /id="monthLoadingStatus" class="month-loading-status" role="status" aria-live="polite" hidden>Chargement\.\.\.<\/span>/);
   assert.match(view, /<details class="export-menu">/);

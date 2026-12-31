@@ -27,6 +27,7 @@ function createApiV1Router({
   createMobileAuthToken,
   getClientSelection,
   getMonthData,
+  canViewMonth = async () => true,
   getMobileAuthTokenByHash,
   getUserByUsername,
   hashMobileAuthToken,
@@ -142,6 +143,8 @@ function createApiV1Router({
         return sendError(res, 404, "CLIENT_NOT_FOUND", "Client not found");
       }
 
+      res.set("Cache-Control", "no-store");
+      if (!await canViewMonth(req.apiAuthUser, rawMonth)) return sendError(res, 403, "HISTORY_PREMIUM_REQUIRED", "Historique gratuit limité aux 3 dernières périodes de paie.");
       const monthData = await getMonthData(req.apiAuthUser, selectedClient.id, rawMonth);
       return sendSuccess(res, {
         client: serializeClient(selectedClient),

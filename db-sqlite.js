@@ -459,7 +459,8 @@ const getUserByUsernameStmt = authDb.prepare(`
     password_hash,
     recovery_code_salt,
     recovery_code_hash,
-    recovery_code_expires_at_ms
+    recovery_code_expires_at_ms,
+    created_at
   FROM users
   WHERE username = ?
 `);
@@ -1255,10 +1256,10 @@ function createStripeTestStore() {
 module.exports = {
   getAccountSnapshot,
   restoreAccountSnapshot,
-  getLastWorkedEntry(username, clientId, beforeDate) {
+  getLastWorkedEntry(username, clientId, beforeDate, earliestDate = null) {
     return getUserStore(username).database.prepare(`SELECT day_type, arrival_time, departure_time, lunch_break_minutes
-      FROM work_entries WHERE client_id = ? AND work_date < ? AND worked_minutes > 0
-      ORDER BY work_date DESC LIMIT 1`).get(clientId, beforeDate) || null;
+      FROM work_entries WHERE client_id = ? AND work_date < ? AND (? IS NULL OR work_date >= ?) AND worked_minutes > 0
+      ORDER BY work_date DESC LIMIT 1`).get(clientId, beforeDate, earliestDate, earliestDate) || null;
   },
   getWorkTimer,
   saveWorkTimer,

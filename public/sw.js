@@ -1,4 +1,4 @@
-const STATIC_CACHE_NAME = "hours-static-v42";
+const STATIC_CACHE_NAME = "hours-static-v43";
 const STATIC_ASSETS = [
   "/manifest.json",
   "/style.css",

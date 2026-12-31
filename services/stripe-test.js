@@ -19,7 +19,12 @@ function readStripeTestConfig(env) {
       !/^price_[A-Za-z0-9]+$/.test(env.HOURS_STRIPE_TEST_PRICE || "")) {
     throw new Error("Stripe test requires a test key and a test Price ID.");
   }
-  return { key: env.HOURS_STRIPE_TEST_KEY, price: env.HOURS_STRIPE_TEST_PRICE, origin: "http://127.0.0.1:" + port };
+  const portalConfiguration = env.HOURS_STRIPE_TEST_PORTAL_CONFIGURATION;
+  if (portalConfiguration && !/^bpc_[A-Za-z0-9]+$/.test(portalConfiguration)) {
+    throw new Error("Stripe test requires a valid optional portal configuration ID.");
+  }
+  return { key: env.HOURS_STRIPE_TEST_KEY, price: env.HOURS_STRIPE_TEST_PRICE, origin: "http://127.0.0.1:" + port,
+    ...(portalConfiguration ? { portalConfiguration } : {}) };
 }
 
 function createStripeTest({ config, store, fetchApi = globalThis.fetch }) {
@@ -117,7 +122,32 @@ function createStripeTest({ config, store, fetchApi = globalThis.fetch }) {
       },
     }), customer);
   }
-  return { checkout, hasPremium };
+  // Self-service cancellation in an isolated Stripe sandbox only. Never accept a customer or redirect from the browser.
+  async function portal(username) {
+    const customer = username && store.get(username)?.customer;
+    if (!customer || !config.portalConfiguration) return null;
+    if (!stripeId(customer, "cus")) throw new Error("Invalid Stripe test customer.");
+    const configuration = await request("billing_portal/configurations/" + config.portalConfiguration);
+    if (configuration?.id !== config.portalConfiguration || configuration.livemode !== false || configuration.active !== true ||
+        configuration.features?.subscription_cancel?.enabled !== true ||
+        configuration.features.subscription_cancel.mode !== "at_period_end" ||
+        configuration.features.subscription_update?.enabled !== false) {
+      throw new Error("Stripe test portal configuration is not safe for cancellation.");
+    }
+    const return_url = config.origin + "/";
+    const result = await request("billing_portal/sessions", {
+      data: { customer, configuration: config.portalConfiguration, return_url, locale: "fr" },
+    });
+    if (!stripeId(result?.id, "bps") || result.object !== "billing_portal.session" ||
+        result.livemode !== false || result.customer !== customer || result.configuration !== config.portalConfiguration ||
+        result.return_url !== return_url || typeof result.url !== "string") {
+      throw new Error("Invalid Stripe test portal session.");
+    }
+    const url = new URL(result.url);
+    if (url.origin !== "https://billing.stripe.com" || url.username || url.password) throw new Error("Invalid Stripe test portal URL.");
+    return url.href;
+  }
+  return { checkout, hasPremium, portal, hasPortalCustomer: username => Boolean(config.portalConfiguration && username && store.get(username)?.customer) };
 }
 
 module.exports = { createStripeTest, readStripeTestConfig };

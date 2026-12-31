@@ -46,11 +46,18 @@ app.locals.premiumOffer = require('./services/premium-offer');
 // Sandbox only: no production restriction before billing provides entitlements.
 const localFreePlan = Boolean(stripeTest) || (process.env.HOURS_LOCAL_FREEMIUM === '1' && process.env.NODE_ENV !== 'production');
 const { createAccountAccess } = require("./services/account-access");
+const { createFreemiumPolicy, dateInParis } = require("./services/freemium-policy");
 const getAccountAccess = createAccountAccess({
   restrictFreePlan: localFreePlan,
   loadRole: (username) => db.getUserRole(username),
   hasPaidPremium: stripeTest?.hasPremium,
 });
+async function getFreemiumPolicy(username, access = null) {
+  const account = access || await getAccountAccess(username);
+  const user = !account.premiumFeaturesAvailable && username ? await db.getUserByUsername(username) : null;
+  return createFreemiumPolicy({ ...account, createdAt: user?.created_at });
+}
+const HISTORY_LOCKED_MESSAGE = "Historique gratuit limité aux 3 dernières périodes de paie. Vos anciennes données sont conservées.";
 app.locals.premiumFeaturesAvailable = !localFreePlan;
 app.locals.accountRole = "user";
 app.locals.stripeTestEnabled = Boolean(stripeTest);
@@ -65,10 +72,10 @@ function restrictAppearance(settings, access) {
     accentColor: DEFAULT_SETTINGS.accentColor,
   };
 }
-function premiumRequired(res) {
+function premiumRequired(res, message = "Cette fonctionnalité est réservée à Premium.") {
   return res.status(403).set('Cache-Control', 'no-store').type('html').send(
     '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Hours App Premium</title>' +
-    '<p>Cette fonctionnalité est réservée à Premium. La saisie, le chrono et l’historique restent gratuits.</p><a href="/">Retour à mes heures</a></html>');
+    '<p>' + message + '</p><a href="/">Retour à mes heures</a></html>');
 }
 const PORT = Number.parseInt(process.env.PORT || "3000", 10);
 const DAILY_TARGET_MINUTES = 7 * 60;
@@ -583,7 +590,7 @@ function getPayPeriodMonthForDate(dateString) {
 }
 
 function getCurrentMonth() {
-  return getPayPeriodMonthForDate(formatDate(new Date()));
+  return getPayPeriodMonthForDate(dateInParis(new Date()));
 }
 
 function normalizeMonth(month) {
@@ -911,6 +918,8 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
   const { startDate, endDate, inclusiveEndDate } = getMonthBounds(normalizedMonth);
   const calendarGridBounds = getCalendarGridBounds(startDate, inclusiveEndDate);
   const access = await getAccountAccess(username);
+  const policy = await getFreemiumPolicy(username, access);
+  if (!policy.canView(normalizedMonth)) return getEmptyMonthData(normalizedMonth);
   const salaryAmountCents = access.premiumFeaturesAvailable ? await db.getPayPeriodSalary(username, clientId, normalizedMonth) : null;
   const yearToDateBounds = getYearToDateBounds(endDate);
   let runningBalanceMinutes = 0;
@@ -976,7 +985,8 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
       return [weekStart, getPayPeriodMonthForDate(weekEnd) === normalizedMonth ? minutes : 0];
     })
   );
-  const calendarEntries = decoratedCalendarEntries.map((entry) => ({
+  // Keep payroll arithmetic exact across the 14/15 boundary, but never expose hidden rows.
+  const calendarEntries = decoratedCalendarEntries.filter(entry => policy.canViewDate(entry.work_date)).map((entry) => ({
     ...entry,
     weekly_overtime_minutes: weeklyOvertimeByStart.get(entry.week_start) || 0,
     ...(recoveryByWorkDate.get(entry.work_date) || {}),
@@ -1051,7 +1061,7 @@ async function getMonthData(username, clientId, month, dailyGoalMinutes = DAILY_
     await db.getWorkEntriesByClient(
       username,
       clientId,
-      yearToDateBounds.startDate,
+      policy.earliestDate && policy.earliestDate > yearToDateBounds.startDate ? policy.earliestDate : yearToDateBounds.startDate,
       yearToDateBounds.endDate
     )
   ).map((entry) => normalizeDayType(entry.day_type) || DEFAULT_DAY_TYPE);
@@ -1133,10 +1143,10 @@ function serializeMonthDataForApi(month, clientId, monthData) {
   };
 }
 
-async function getArchivedClientHistory(username) {
+async function getArchivedClientHistory(username, policy) {
   const archivedClients = await db.getArchivedClients(username);
   return Promise.all(archivedClients.map(async (client) => {
-    const entries = (await db.getWorkEntriesByClient(username, client.id)).map(formatHistoryEntry);
+    const entries = (await db.getWorkEntriesByClient(username, client.id)).filter(entry => policy.canViewDate(entry.work_date)).map(entry => formatHistoryEntry(entry));
     const totalMinutes = entries.reduce((sum, entry) => sum + entry.worked_minutes, 0);
     return {
       ...client,
@@ -1372,9 +1382,12 @@ async function getDashboardWeekEntries(username, clientId, today, calendarEntrie
 async function renderIndex(res, options = {}) {
   const username = options.username || res.locals.authUser || "";
   const userSettings = await getUserSettings(username);
-  const month = normalizeMonth(options.month);
+  const policy = await getFreemiumPolicy(username);
+  const requestedMonth = normalizeMonth(options.month);
+  const historyLocked = !policy.canView(requestedMonth);
+  const month = historyLocked ? policy.currentPeriod : requestedMonth;
   const { clients, selectedClient } = await getClientSelection(username, options.clientId);
-  const archivedClients = await getArchivedClientHistory(username);
+  const archivedClients = await getArchivedClientHistory(username, policy);
   const {
     entries,
     calendarEntries,
@@ -1406,7 +1419,7 @@ async function renderIndex(res, options = {}) {
     originalWorkEntryFingerprint: "",
   };
   const dashboardEntries = await getDashboardWeekEntries(username, selectedClient ? selectedClient.id : null, defaultFormData.date, calendarEntries, payPeriodStartDate, payPeriodEndDate, userSettings.dailyGoal);
-  const editDate = isValidDate(options.editDate) ? options.editDate : "";
+  const editDate = isValidDate(options.editDate) && policy.canViewDate(options.editDate) ? options.editDate : "";
   const entryToEdit = editDate ? entries.find((entry) => entry.work_date === editDate) : null;
   const editFormData = entryToEdit
     ? {
@@ -1431,6 +1444,11 @@ async function renderIndex(res, options = {}) {
     archivedClients,
     selectedClient,
     selectedMonth: month,
+    historyEarliestPeriod: policy.earliestPeriod,
+    historyEarliestDate: policy.earliestDate,
+    firstExportPeriod: policy.firstExportPeriod,
+    periodExportAllowed: policy.canExport(month),
+    historyLocked,
     defaultEntryFormData: defaultFormData,
     entries,
     calendarEntries,
@@ -1540,6 +1558,7 @@ app.use(async (req, res, next) => {
       res.locals.accountRole = access.role;
       res.locals.premiumFeaturesAvailable = access.premiumFeaturesAvailable;
       res.locals.freeThemes = access.premiumFeaturesAvailable ? null : freeThemes;
+      res.locals.stripeTestHasPortal = access.role !== "admin" && Boolean(stripeTest?.hasPortalCustomer(session.username));
     }
     next();
   } catch (error) {
@@ -1556,6 +1575,7 @@ app.use(
     createMobileAuthToken,
     getClientSelection,
     getMonthData,
+    canViewMonth: async (username, month) => (await getFreemiumPolicy(username)).canView(month),
     getMobileAuthTokenByHash: (tokenHash) => db.getMobileAuthTokenByHash(tokenHash),
     getUserByUsername: (username) => db.getUserByUsername(username),
     hashMobileAuthToken,
@@ -2003,6 +2023,18 @@ if (stripeTest) {
     }
   });
 
+  app.post("/billing/test/portal", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (res.locals.accountRole === "admin") return res.status(409).type("text").send("Ce compte dispose déjà de Premium sans abonnement.");
+    try {
+      const url = await stripeTest.portal(req.authUser);
+      if (url) return res.redirect(303, url);
+      return res.status(409).type("text").send("Aucun portail client de test disponible pour ce compte.");
+    } catch {
+      return res.status(503).type("text").send("Portail Stripe de test indisponible. Vérifiez la configuration de résiliation.");
+    }
+  });
+
   app.get("/billing/test/result", (req, res) => {
     const message = res.locals.premiumFeaturesAvailable
       ? "Premium actif pour ce compte de test."
@@ -2039,6 +2071,7 @@ app.get("/api/entries/by-date", async (req, res) => {
     return res.status(404).json({ error: "Client introuvable." });
   }
 
+  if (!(await getFreemiumPolicy(req.authUser)).canViewDate(workDate)) return res.status(403).json({ error: HISTORY_LOCKED_MESSAGE });
   const entry = await db.getWorkEntryByDate(req.authUser, client.id, workDate);
   if (!entry) {
     return res.json({ entry: null });
@@ -2067,7 +2100,9 @@ app.get("/api/entries/last-worked", async (req, res) => {
   const beforeDate = req.query.beforeDate;
   if (!clientId || !isValidDate(beforeDate)) return res.status(400).json({ error: "Date ou client invalide." });
   if (!await db.getClientById(req.authUser, clientId)) return res.status(404).json({ error: "Client introuvable." });
-  res.json({ entry: await db.getLastWorkedEntry(req.authUser, clientId, beforeDate) });
+  const policy = await getFreemiumPolicy(req.authUser);
+  if (!policy.canViewDate(beforeDate)) return res.status(403).json({ error: HISTORY_LOCKED_MESSAGE });
+  res.json({ entry: await db.getLastWorkedEntry(req.authUser, clientId, beforeDate, policy.earliestDate) });
 });
 
 app.get("/api/entries/month", async (req, res) => {
@@ -2083,6 +2118,8 @@ app.get("/api/entries/month", async (req, res) => {
     return res.status(404).json({ error: "Client introuvable." });
   }
 
+  res.set("Cache-Control", "no-store");
+  if (!(await getFreemiumPolicy(req.authUser)).canView(month)) return res.status(403).json({ error: HISTORY_LOCKED_MESSAGE });
   const userSettings = await getUserSettings(req.authUser);
   const monthData = await getMonthData(req.authUser, client.id, month, userSettings.dailyGoal);
   return res.json(serializeMonthDataForApi(month, client.id, monthData));
@@ -2280,9 +2317,11 @@ app.post("/clients/:clientId/delete", async (req, res) => {
 });
 
 app.get("/export.xlsx", async (req, res) => {
-  if (!res.locals.premiumFeaturesAvailable) return premiumRequired(res);
+  res.set("Cache-Control", "no-store");
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
+  const policy = await getFreemiumPolicy(req.authUser);
+  if (!policy.canExport(month, exportMode)) return premiumRequired(res, "En Gratuit, seuls les exports de la première période de paie sont inclus, pendant les trois périodes accessibles. Les autres exports sont réservés à Premium.");
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
   if (!client) {
     return res.status(400).send("Aucun client selectionne.");
@@ -2318,9 +2357,11 @@ app.get("/export.xlsx", async (req, res) => {
 });
 
 app.get("/export.pdf", async (req, res) => {
-  if (!res.locals.premiumFeaturesAvailable) return premiumRequired(res);
+  res.set("Cache-Control", "no-store");
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
+  const policy = await getFreemiumPolicy(req.authUser);
+  if (!policy.canExport(month, exportMode)) return premiumRequired(res, "En Gratuit, seuls les exports de la première période de paie sont inclus, pendant les trois périodes accessibles. Les autres exports sont réservés à Premium.");
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
   if (!client) {
     return res.status(400).send("Aucun client selectionne.");
@@ -2354,9 +2395,11 @@ app.get("/export.pdf", async (req, res) => {
 });
 
 app.get("/export.csv", async (req, res) => {
-  if (!res.locals.premiumFeaturesAvailable) return premiumRequired(res);
+  res.set("Cache-Control", "no-store");
   const month = normalizeMonth(req.query.month);
   const exportMode = req.query.mode === "history" ? "history" : "period";
+  const policy = await getFreemiumPolicy(req.authUser);
+  if (!policy.canExport(month, exportMode)) return premiumRequired(res, "En Gratuit, seuls les exports de la première période de paie sont inclus, pendant les trois périodes accessibles. Les autres exports sont réservés à Premium.");
   const client = await getExportClient(req.authUser, req.query.clientId, { requireExplicitId: true });
   if (!client) {
     return res.status(400).send("Aucun client selectionne.");
@@ -2477,6 +2520,8 @@ app.post("/entries", async (req, res) => {
     });
   }
   const { client, entry, originalWorkDate: safeOriginalWorkDate } = preparedEntry;
+  const policy = await getFreemiumPolicy(req.authUser);
+  if (!policy.canViewDate(date) || (safeOriginalWorkDate && !policy.canViewDate(safeOriginalWorkDate))) return premiumRequired(res, HISTORY_LOCKED_MESSAGE);
   const { day_type: normalizedDayType, worked_minutes: workedMinutes, lunch_break_minutes: breakMinutes, comment_text: normalizedComment, arrival_time: safeArrivalTime, departure_time: safeDepartureTime } = entry;
 
   const isDateChange = safeOriginalWorkDate && safeOriginalWorkDate !== date;
@@ -2541,6 +2586,7 @@ app.post("/entries/:workDate/delete", async (req, res) => {
   const client = clientId ? await db.getClientById(req.authUser, clientId) : null;
 
   if (client && isValidDate(workDate)) {
+    if (!(await getFreemiumPolicy(req.authUser)).canViewDate(workDate)) return premiumRequired(res, HISTORY_LOCKED_MESSAGE);
     await db.deleteWorkEntry(req.authUser, client.id, workDate);
   }
 

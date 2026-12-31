@@ -543,6 +543,7 @@
     <%- include("partials/free-appearance", { inWorkspace: true }) %>
   </head>
   <body class="home-premium-page">
+    <style>[data-period-export-allowed][hidden], [data-period-export-locked][hidden] { display: none !important; }</style>
     <% const _csrfToken = typeof csrfToken === "string" ? csrfToken : ""; %>
     <% const _isEditing = typeof isEditing !== "undefined" ? isEditing : false; %>
     <% const _editingWorkDate = typeof editingWorkDate === "string" ? editingWorkDate : ""; %>
@@ -551,6 +552,10 @@
     <% const _errorMessage = typeof error === "string" ? error : ""; %>
     <% const _showReplaceConfirmation = typeof showReplaceConfirmation !== "undefined" ? Boolean(showReplaceConfirmation) : false; %>
     <% const _premium = typeof premiumFeaturesAvailable === "undefined" || premiumFeaturesAvailable; %>
+    <% const _historyMin = typeof historyEarliestPeriod === "string" ? historyEarliestPeriod : ""; %>
+    <% const _historyDateMin = typeof historyEarliestDate === "string" ? historyEarliestDate : ""; %>
+    <% const _freeExportPeriod = typeof firstExportPeriod === "string" ? firstExportPeriod : ""; %>
+    <% const _periodExportAllowed = _premium || (typeof periodExportAllowed !== "undefined" && periodExportAllowed); %>
 <% const _showSalaryEditor = typeof showSalaryEditor !== "undefined" ? Boolean(showSalaryEditor) : false; %>
     <% const _showClientModal = typeof showClientModal !== "undefined" ? Boolean(showClientModal) : false; %>
     <% const _showClientInfoModal = typeof showClientInfoModal !== "undefined" ? Boolean(showClientInfoModal) : false; %>
@@ -1529,7 +1534,7 @@
                 <div class="entry-daybar entry-context-grid">
 	                  <div class="field form-field entry-daybar-date entry-context-card">
 	                    <label class="form-label" for="date">Date</label>
-	                    <input class="form-input" id="date" name="date" type="date" required value="<%= formData.date %>" />
+	                    <input class="form-input" id="date" name="date" type="date" required value="<%= formData.date %>" <% if (_historyDateMin) { %>min="<%= _historyDateMin %>"<% } %> />
                       <div class="entry-date-status-row">
 	                      <span class="entry-state-badge is-empty" data-entry-state-badge>⚪ Nouvelle journée</span>
 	                      <p class="entry-load-status" data-entry-load-status hidden aria-live="polite"></p>
@@ -1944,6 +1949,12 @@
         <div class="month-header">
           <div class="month-header-copy">
             <h2>Période de paie</h2>
+            <% if (typeof historyLocked !== "undefined" && historyLocked) { %>
+              <p role="status">Cette période est réservée à Premium. Vos anciennes heures sont conservées.</p>
+            <% } %>
+            <% if (!_premium) { %>
+              <p>Gratuit : 3 dernières périodes de paie. <button type="button" class="button-link button-neutral" data-premium-offer-open>Voir Premium</button></p>
+            <% } %>
             <% if (_payPeriodLabel) { %>
             <p class="month-period-label"><%= _payPeriodLabel %></p>
             <% } %>
@@ -1955,14 +1966,14 @@
               <div class="month-form-row">
                 <label for="month">Choisir un mois</label>
                 <div class="month-form-controls">
-	                  <input id="month" name="month" type="month" required value="<%= selectedMonth %>" aria-describedby="monthLoadingStatus" />
+	                  <input id="month" name="month" type="month" required value="<%= selectedMonth %>" <% if (_historyMin) { %>min="<%= _historyMin %>"<% } %> aria-describedby="monthLoadingStatus" />
 	                  <a class="button-link button-neutral" href="/?clientId=<%= encodeURIComponent(_selectedClientId) %>&today=1" data-go-today>Aujourd’hui</a>
 <span id="monthLoadingStatus" class="month-loading-status" role="status" aria-live="polite" hidden>Chargement...</span>
 	                  <details class="export-menu" data-period-export-menu>
 	                    <summary class="button-link export-menu-trigger" data-ripple>Exporter <span aria-hidden="true">▾</span></summary>
 	                    <div class="export-menu-panel">
                         <div class="period-export-context"><strong><%= selectedClient ? selectedClient.company_name : "" %></strong><span data-period-export-context><%= _payPeriodLabel %></span></div>
-	                      <% if (_premium) { %>
+	                      <div data-period-export-allowed <%= _periodExportAllowed ? "" : "hidden" %>>
 
 <a href="/export.pdf?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-toast-info="Téléchargement PDF demandé" data-ripple>
 	                        <strong>Document PDF</strong>
@@ -1973,9 +1984,10 @@
 	                        <span>Données détaillées, filtrables et prêtes à être exploitées.</span>
 	                      </a>
 <a href="/export.csv?month=<%= encodeURIComponent(selectedMonth) %>&clientId=<%= encodeURIComponent(_selectedClientId) %>" data-ripple><strong>Exporter en CSV</strong><span>Récupérer les données du client.</span></a>
-<% } else { %>
-<button type="button" class="button-link button-neutral" data-premium-offer-open>🔒 CSV, PDF et Excel · Premium</button>
-<% } %>
+</div>
+<div data-period-export-locked <%= _periodExportAllowed ? "hidden" : "" %>>
+<button type="button" class="button-link button-neutral" data-premium-offer-open>🔒 Exports après la première période · Premium</button>
+</div>
 
 	                    </div>
 	                  </details>
@@ -2006,7 +2018,7 @@
               data-day-filter="<%= filter.value %>"
               data-ripple
               aria-pressed="<%= index === 0 ? 'true' : 'false' %>"
-              title="Période: <%= filter.count %> | Année affichée: <%= filter.yearCount %>"
+              title="Période: <%= filter.count %> | <%= _premium ? "Année affichée" : "Année (périodes accessibles)" %>: <%= filter.yearCount %>"
             >
               <span><%= filter.label %></span>
               <span class="day-filter-counts">
@@ -2014,7 +2026,7 @@
                   <span class="day-filter-count-label" title="Mois" aria-label="Mois">M</span>
                   <span><%= filter.count %></span>
                 </span>
-                <span class="day-filter-count day-filter-count-year" title="Année affichée">
+                <span class="day-filter-count day-filter-count-year" title="<%= _premium ? "Année affichée" : "Année (périodes accessibles)" %>">
                   <span class="day-filter-count-label" title="Année" aria-label="Année">A</span>
                   <span><%= filter.yearCount %></span>
                 </span>
@@ -2237,7 +2249,7 @@
 	          <div class="section-heading">
 	            <p class="section-eyebrow">Archives</p>
 	            <h2>Clients archivés <span class="archive-count-badge"><%= archivedClients.length %></span></h2>
-              <p class="archive-intro">Consultez les heures conservées ou réactivez un client.</p>
+              <p class="archive-intro"><%= _premium ? "Consultez les heures conservées ou réactivez un client." : "Gratuit : 3 dernières périodes. Le reste est conservé et accessible en Premium." %></p>
 	          </div>
 	          <button
 	            type="button"
@@ -2978,6 +2990,8 @@
 	      totalOvertimeMinutes,
 	      weeklyOvertimeByStart: _premium ? weeklyOvertimeByStart : {},
 	      premiumFeaturesAvailable: _premium,
+              historyEarliestPeriod: _historyMin,
+              firstExportPeriod: _freeExportPeriod,
 		      selectedMonth,
 		      payPeriodLabel,
 		      payPeriodStartDate: _payPeriodStartDate,

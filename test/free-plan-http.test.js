@@ -21,7 +21,11 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
   legacy.exec("INSERT INTO users (username,password_salt,password_hash,created_at,updated_at) VALUES ('legacy-user','fixture','fixture','2026-01-01','2026-01-01')");
   legacy.close();
   const db = require("../db");
-  const username = "fixture-free-plan", token = "b".repeat(64), month = "2026-10", day = "2026-10-02";
+  const { createFreemiumPolicy, shiftPeriod } = require("../services/freemium-policy");
+  const policy = createFreemiumPolicy({ premiumFeaturesAvailable: false, createdAt: new Date() });
+  const first = policy.firstExportPeriod;
+  const month = shiftPeriod(first, -1), day = month + "-02", oldMonth = shiftPeriod(first, -3), oldDay = oldMonth + "-02";
+  const username = "fixture-free-plan", token = "b".repeat(64);
   const adminUser = "fixture-admin", adminToken = "c".repeat(64);
   let server;
   try {
@@ -31,6 +35,13 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     db.upsertPayPeriodSalary(username, { client_id: client.id, pay_period_month: month, salary_amount_cents: 159925 });
     db.createUser({ username: adminUser, password_salt: "fixture", password_hash: "fixture", recovery_code_salt: null, recovery_code_hash: null, role: 2 });
     const foreignOnly = db.createClient(username, { company_name: "Client reserve au compte normal" });
+    const row = (id, work_date, comment_text) => ({ client_id:id, work_date, comment_text, day_type:"office", arrival_time:"09:00", departure_time:"17:00", lunch_break_minutes:60, worked_minutes:420 });
+    db.upsertWorkEntry(username, row(client.id, oldDay, "HISTORY_PRIVATE_OLD"));
+    db.upsertWorkEntry(username, row(client.id, first+"-02", "FIRST_REPORT_VISIBLE"));
+    const archived = db.createClient(username, { company_name:"Archive synthétique" });
+    db.upsertWorkEntry(username, row(archived.id,oldDay,"ARCHIVED_PRIVATE_OLD"));
+    db.upsertWorkEntry(username, row(archived.id,policy.earliestDate,"ARCHIVED_VISIBLE"));
+    db.archiveClient(username, archived.id);
     const foreignQuery = "?month=" + month + "&clientId=" + foreignOnly.id;
     const adminClient = db.createClient(adminUser, { company_name: "Client admin fictif" });
     assert.equal(db.getUserRole("legacy-user"),1);
@@ -61,10 +72,31 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     });
     assert.equal(page.status,200);
     const html = await page.text();
-    assert.doesNotMatch(html,/href="\/export\.csv/);
-    assert.match(html,/PDF et Excel/);
+    assert.match(html,/data-period-export-allowed hidden/);
+    assert.match(html,/Exports après la première période/);
     assert.doesNotMatch(html,/<form action="\/pay-period-salary"|data-week-summary-index="|1[\s\u00a0]599,25/);
-    assert.doesNotMatch(html,/href="\/export\.(?:xlsx|pdf)/);
+    assert.doesNotMatch(html,/HISTORY_PRIVATE_OLD|ARCHIVED_PRIVATE_OLD/);
+    assert.match(html,/ARCHIVED_VISIBLE/);
+    const fq = "?month=" + first + "&clientId=" + client.id;
+    assert.doesNotMatch(await (await get("/"+fq)).text(), /data-period-export-allowed hidden/);
+    for (const ext of ["csv","pdf","xlsx"]) {
+      const report = await get("/export."+ext+fq);
+      assert.equal(report.status,200,ext);
+      assert.ok((await report.arrayBuffer()).byteLength > 0, ext);
+      assert.equal((await get("/export."+ext+fq+"&mode=history")).status,403);
+    }
+    const oq = "?month=" + oldMonth + "&clientId=" + client.id;
+    const lockedPage = await get("/"+oq);
+    const lockedHtml = await lockedPage.text();
+    assert.equal(lockedPage.status,200);
+    assert.match(lockedHtml,/Cette période est réservée à Premium/);
+    assert.doesNotMatch(lockedHtml,/HISTORY_PRIVATE_OLD|ARCHIVED_PRIVATE_OLD/);
+    assert.equal((await get("/api/entries/month"+oq)).status,403);
+    assert.equal((await get("/api/v1/calendar"+oq)).status,403);
+    assert.equal((await get("/api/entries/by-date?clientId="+client.id+"&date="+oldDay)).status,403);
+    assert.equal((await get("/api/entries/month?month="+policy.earliestPeriod+"&clientId="+client.id)).status,200);
+    assert.equal((await post("/entries/"+oldDay+"/delete",{clientId:client.id,selectedMonth:oldMonth})).status,403);
+    assert.equal(db.getWorkEntryByDate(username,client.id,oldDay).comment_text,"HISTORY_PRIVATE_OLD");
     assert.equal((await get("/export.pdf"+q)).status,403);
     assert.equal((await get("/export.xlsx"+q)).status,403);
     assert.equal((await get("/export.xlsx?mode=history&clientId="+client.id)).status,403);
@@ -90,6 +122,10 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     assert.deepEqual((await calendar.json()).data.calendar.weeklyOvertimeByStart,{});
     const backup = await post("/account-backup/create",{});
     assert.equal(backup.status,200);
+    const backupInfo=await backup.json();
+    const snapshot=await (await get("/account-backup/download/"+encodeURIComponent(backupInfo.name))).json();
+    assert.ok(snapshot.data.work_entries.some(row=>row.comment_text==="HISTORY_PRIVATE_OLD"),"full data export remains independent");
+    assert.ok(snapshot.data.work_entries.some(row=>row.comment_text==="ARCHIVED_PRIVATE_OLD"));
     const spoof = await post("/api/settings", { role: "admin", premiumFeaturesAvailable: true });
     assert.equal((await spoof.json()).settings.role, undefined);
     assert.equal((await fetch(base+"/export.csv"+q,{headers:{cookie,"X-Role":"admin"}})).status,403);
@@ -102,6 +138,7 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     const adminHtml = await adminPage.text();
     assert.match(adminHtml,/Compte administrateur/);
     assert.match(adminHtml,/href="\/export\.csv/);
+    assert.doesNotMatch(adminHtml,/data-period-export-allowed hidden/);
     const adminCsrfCookie = adminPage.headers.getSetCookie().find(x=>x.startsWith("hours_csrf="))?.split(";")[0];
     assert.ok(adminCsrfCookie);
     adminCookie += "; " + adminCsrfCookie;

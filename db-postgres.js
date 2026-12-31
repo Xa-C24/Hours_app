@@ -460,7 +460,7 @@ async function getUserByUsername(username) {
   await initializeDatabase();
   const result = await pool.query(
     `
-      SELECT id, username, password_salt, password_hash, recovery_code_salt, recovery_code_hash, recovery_code_expires_at_ms
+      SELECT id, username, password_salt, password_hash, recovery_code_salt, recovery_code_hash, recovery_code_expires_at_ms, created_at
       FROM users
       WHERE username = $1
     `,
@@ -789,11 +789,11 @@ async function restoreAccountSnapshot(username, data, expectedDigest, preserve) 
 module.exports = {
   getAccountSnapshot,
   restoreAccountSnapshot,
-  async getLastWorkedEntry(username, clientId, beforeDate) {
+  async getLastWorkedEntry(username, clientId, beforeDate, earliestDate = null) {
     await initializeDatabase();
     const result = await pool.query(`SELECT day_type, arrival_time, departure_time, lunch_break_minutes
-      FROM work_entries WHERE username = $1 AND client_id = $2 AND work_date < $3 AND worked_minutes > 0
-      ORDER BY work_date DESC LIMIT 1`, [username, clientId, beforeDate]);
+      FROM work_entries WHERE username = $1 AND client_id = $2 AND work_date < $3 AND ($4::date IS NULL OR work_date >= $4::date) AND worked_minutes > 0
+      ORDER BY work_date DESC LIMIT 1`, [username, clientId, beforeDate, earliestDate]);
     return result.rows[0] || null;
   },
   getWorkTimer,

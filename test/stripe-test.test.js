@@ -11,6 +11,9 @@ const config = { key: "sk_test_dummy", price: "price_premium", origin: "http://1
 const price = { id: config.price, livemode: false, active: true, type: "recurring", currency: "eur", unit_amount: 500,
   recurring: { interval: "month", interval_count: 1 } };
 const customer = "cus_mock";
+const portalConfiguration = { id:"bpc_test", livemode:false, active:true, features:{subscription_cancel:{enabled:true,mode:"at_period_end"},subscription_update:{enabled:false}} };
+const portalSession = {id:"bps_mock",object:"billing_portal.session",configuration:portalConfiguration.id,livemode:false,customer,return_url:config.origin+"/",url:"https://billing.stripe.com/p/session?secret=test_mock"};
+
 const session = { id: "cs_test_checkout", livemode: false, customer, mode: "subscription", status: "open",
   url: "https://checkout.stripe.com/c/pay/cs_test_checkout" };
 const paid = { id: "sub_mock", livemode: false, customer, status: "active",
@@ -20,7 +23,7 @@ const paid = { id: "sub_mock", livemode: false, customer, status: "active",
 function fixture(data = {}) {
   const calls = [];
   let binding = data.binding || { token: "fictional-install-account-token", customer: null };
-  const enabled = createStripeTest({ config,
+  const enabled = createStripeTest({ config: {...config,...(data.portalEnabled ? {portalConfiguration:portalConfiguration.id}: {})},
     store: {
       get: (name) => name === "alice" ? binding : null,
       ensure: (name) => { assert.equal(name, "alice"); return binding; },
@@ -43,6 +46,8 @@ function fixture(data = {}) {
         return data.online === false ? new Response("", { status: 503 }) :
           Response.json({ has_more: false, data: data.subscriptions || [] });
       }
+      if (route === "/v1/billing_portal/configurations/"+portalConfiguration.id) return Response.json(data.portalConfig ?? portalConfiguration);
+      if (route === "/v1/billing_portal/sessions") return Response.json(data.portalSession ?? portalSession);
       if (route === "/v1/checkout/sessions" && options.method === "GET") return Response.json({ data: data.sessions || [] });
       if (route === "/v1/checkout/sessions" && options.method === "POST") return Response.json(data.session ?? session);
       throw new Error("Unmocked Stripe request");
@@ -61,6 +66,30 @@ test("Stripe pilot is opt-in and rejects production, PostgreSQL, shared DB and l
   for (const bad of [{ NODE_ENV: "production" }, { DATABASE_URL: "postgres://example.invalid/db" },
     { DB_PATH: "data/hours.db" }, { HOURS_STRIPE_TEST_KEY: "sk_live_dummy" }, { PORT: "3101wrong" }]) {
     assert.throws(() => readStripeTestConfig({ ...env, ...bad }));
+  }
+});
+
+test("sandbox portal accepts only configured customer, safe cancellation rules and Stripe redirect", async () => {
+  const binding={token:"fictional-token",customer};
+  const f=fixture({binding,portalEnabled:true});
+  assert.equal(f.hasPortalCustomer("alice"),true);
+  assert.equal(f.hasPortalCustomer("bob"),false);
+  assert.equal(await f.portal("bob"),null);
+  assert.equal(f.calls.length,0);
+  assert.equal(await f.portal("alice"),portalSession.url);
+  const post=f.calls.at(-1);
+  assert.equal(post.route,"/v1/billing_portal/sessions");
+  assert.equal(post.options.body.get("customer"),customer);
+  assert.equal(post.options.body.get("configuration"),portalConfiguration.id);
+  assert.equal(post.options.body.get("return_url"),config.origin+"/");
+  assert.equal(await fixture({binding}).portal("alice"),null);
+  for (const invalid of [{livemode:true},{active:false},{features:{subscription_cancel:{enabled:true,mode:"immediately"},subscription_update:{enabled:false}}}]) {
+    const bad=fixture({binding,portalEnabled:true,portalConfig:{...portalConfiguration,...invalid}});
+    await assert.rejects(()=>bad.portal("alice"),/not safe/);
+    assert.equal(bad.calls.length,1);
+  }
+  for(const invalid of [{customer:"cus_other"},{livemode:true},{url:"https://evil.invalid/"},{return_url:"https://evil.invalid/"}]){
+    await assert.rejects(()=>fixture({binding,portalEnabled:true,portalSession:{...portalSession,...invalid}}).portal("alice"),/Invalid Stripe test portal/);
   }
 });
 
@@ -150,7 +179,7 @@ test("real Hours App HTTP with fake Stripe: authenticated Checkout, paid owner o
     delete process.env.DATABASE_URL;
     Object.assign(process.env, {
       NODE_ENV: "test", PORT: "3101", HOURS_STRIPE_TEST: "1",
-      HOURS_STRIPE_TEST_KEY: "sk_test_dummy", HOURS_STRIPE_TEST_PRICE: config.price,
+      HOURS_STRIPE_TEST_KEY: "sk_test_dummy", HOURS_STRIPE_TEST_PRICE: config.price, HOURS_STRIPE_TEST_PORTAL_CONFIGURATION:portalConfiguration.id,
       DB_PATH: path.join(fixture, "hours-stripe-test.db"), ACCOUNT_BACKUP_DIR: path.join(fixture, "backups"),
     });
     global.fetch = async (target, options) => {
@@ -162,6 +191,8 @@ test("real Hours App HTTP with fake Stripe: authenticated Checkout, paid owner o
         case "/v1/customers": return Response.json({ id: customer, livemode: false });
         case "/v1/subscriptions": return Response.json({ has_more: false, data:
           stage === "unpaid" ? [] : [{ ...paid, status: stage }] });
+        case "/v1/billing_portal/configurations/"+portalConfiguration.id: return Response.json(portalConfiguration);
+        case "/v1/billing_portal/sessions": {assert.equal(options.body.get("customer"),customer);return Response.json(portalSession);}
         case "/v1/checkout/sessions":
           return Response.json(options.method === "GET" ? { data: [] } : session);
         default: throw new Error("Unmocked Stripe request");
@@ -184,15 +215,17 @@ test("real Hours App HTTP with fake Stripe: authenticated Checkout, paid owner o
     const get = (route, token) => originalFetch(base + route, {
       redirect: "manual", headers: token ? { cookie: "hours_session=" + token } : {},
     });
-    const exportRoute = (m) => "/export.csv?month=2026-10&clientId=" + m.id;
+    const {createFreemiumPolicy,shiftPeriod} = require("../services/freemium-policy");
+    const testMonth = shiftPeriod(createFreemiumPolicy({now:new Date()}).currentPeriod,-1);
+    const exportRoute = (m) => "/export.csv?month="+testMonth+"&clientId=" + m.id;
     assert.equal((await get(exportRoute(client), a)).status, 403);
-    const page = await get("/?month=2026-10&clientId=" + client.id, a);
+    const page = await get("/?month="+testMonth+"&clientId=" + client.id, a);
     const csrf = page.headers.getSetCookie().find((v) => v.startsWith("hours_csrf="))?.split(";")[0];
     const html = await page.text();
     assert.ok(csrf);
     assert.match(html, /action="\/billing\/test\/checkout"/);
     assert.match(html, /data-dashboard-action="entry"[^>]*>\s*<span[^>]*>[^<]*<\/span>\s*<strong>Saisir une journée<\/strong>/);
-    const post = (body) => originalFetch(base + "/billing/test/checkout", {
+    const post = (body, route="/billing/test/checkout") => originalFetch(base + route, {
       method: "POST", redirect: "manual",
       headers: { cookie: "hours_session=" + a + "; " + csrf, "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(body),
@@ -206,7 +239,7 @@ test("real Hours App HTTP with fake Stripe: authenticated Checkout, paid owner o
     stage = "active";
     assert.match(await (await get("/billing/test/result", a)).text(), /Premium actif/);
     async function checkDashboard(premium) {
-      const response = await get("/?month=2026-10&clientId=" + client.id, a);
+      const response = await get("/?month="+testMonth+"&clientId=" + client.id, a);
       assert.equal(response.status, 200);
       const dashboard = await response.text();
       const start = dashboard.indexOf("<h3>Mes heures</h3>");
@@ -214,10 +247,15 @@ test("real Hours App HTTP with fake Stripe: authenticated Checkout, paid owner o
       assert.ok(start >= 0 && end > start);
       const actions = dashboard.slice(start, end).matchAll(/data-dashboard-action="([^"]+)"/g);
       assert.deepEqual(Array.from(actions, match => match[1]), ["entry", "calendar", "history"]);
-      assert.equal(dashboard.includes('href="/export.csv?'), premium);
+      assert.equal(!dashboard.includes("data-period-export-allowed hidden"), premium);
       assert.equal(dashboard.includes('action="/pay-period-salary"'), premium);
     }
     await checkDashboard(true);
+    assert.equal((await post({},"/billing/test/portal")).status,403);
+    const portal=await post({_csrf:csrf.split("=")[1],customer:"cus_other",return_url:"https://evil.invalid/"},"/billing/test/portal");
+    assert.equal(portal.status,303);
+    assert.equal(portal.headers.get("location"),portalSession.url);
+
     const csv = await get(exportRoute(client), a);
     assert.equal(csv.status, 200);
     await csv.arrayBuffer();
