@@ -32,11 +32,11 @@ test("Premium visual tokens follow the active palette and cover the real app sur
 });
 
 test("Premium stylesheet cache version is consistent across app and auth pages", () => {
-  const version = "hours-premium-v4-15-20261231";
+  const version = "hours-premium-v4-16-20261231";
   for (const view of ["views/index.ejs", "views/login.ejs", "views/register.ejs", "views/forgot-password.ejs"]) {
     assert.match(read(view), new RegExp(`/style\\.css\\?v=${version}`), `${view} uses the refreshed stylesheet`);
   }
-  assert.match(read("public/sw.js"), /hours-static-v48/);
+  assert.match(read("public/sw.js"), /hours-static-v49/);
 });
 
 test("Premium button system covers app and auth controls with semantic and interaction states", () => {
@@ -115,4 +115,12 @@ test("cockpit profile stays centered within its own column instead of overlappin
   assert.doesNotMatch(css, /translateX\(-8\.2rem\)/);
   assert.match(css, /\.cockpit-hero-profile \{[^}]*justify-self: stretch;[^}]*min-width: 0;[^}]*width: 100%;/);
   assert.match(css, /\.cockpit-profile-media \{[^}]*max-width: 100%;[^}]*transform: none;/);
+});
+
+test("Premium desktop cockpit dedicates space to a larger avatar and compact indicators", () => {
+  const css = read("public/style.css");
+  assert.match(css, /minmax\(17rem, 28rem\) clamp\(8rem, 11vw, 12rem\)/);
+  assert.match(css, /minmax\(14rem, 0\.9fr\) clamp\(6rem, 10vw, 8rem\)/);
+  assert.match(css, /\.cockpit-profile-media \{\s*width: 100%;\s*max-width: 12rem;/);
+  assert.match(css, /\.cockpit-progress-legend \{[^}]*max-width: 20rem;/);
 });

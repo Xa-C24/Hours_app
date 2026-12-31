@@ -77,7 +77,7 @@ test("auth styles cover narrow screens, keyboard focus and reduced motion", () =
 
 test("new shared auth assets are included in a fresh service-worker cache", () => {
   const sw = read("public/sw.js");
-  assert.match(sw, /hours-static-v48/);
+  assert.match(sw, /hours-static-v49/);
   assert.match(sw, /"\/auth-ui\.css"/);
   assert.match(sw, /"\/auth-ui\.js"/);
 });
