@@ -165,7 +165,7 @@ test("Complimentary admin never calls Stripe and regular users require a verifie
   const get = createAccountAccess({ restrictFreePlan: true, loadRole: (name) => name === "root" ? 2 : 1,
     hasPaidPremium: (name) => { assert.notEqual(name, "root"); return name === "paid"; } });
   assert.deepEqual(await get("root"), { role: "admin", premiumFeaturesAvailable: true });
-  assert.deepEqual(await get("paid"), { role: "user", premiumFeaturesAvailable: true });
+  assert.deepEqual(await get("paid"), { role: "premium", premiumFeaturesAvailable: true });
   assert.deepEqual(await get("free"), { role: "user", premiumFeaturesAvailable: false });
 });
 

@@ -1,15 +1,19 @@
-# Rôles Hours App
+# Statuts de compte Hours App
 
-La colonne users.role accepte 1 (utilisateur, par défaut) et 2 (administrateur). Les comptes existants restent utilisateurs après migration ; aucun n’est promu automatiquement. Les formulaires, sessions, préférences et sauvegardes utilisateur ne peuvent pas attribuer ce rôle.
+| Rôle en base | Statut | Accès |
+| --- | --- | --- |
+| 1 (défaut) | Gratuit | Saisie, trois périodes d'historique, rapports PDF/Excel/CSV de la période d'inscription, trois thèmes. |
+| 2 | Administrateur | Premium inclus sans abonnement ; seul ce rôle est administrateur. |
+| 3 | Premium | Toutes les fonctionnalités Premium, sans droits administrateur. |
 
-Le rôle 2 ouvre tout le Premium sans abonnement sur son propre compte. L’isolation des données est inchangée.
+Les inscriptions créent toujours un compte 1. Les formulaires, sessions, préférences et sauvegardes ne peuvent pas attribuer les rôles. L'isolation des données reste inchangée pour tous les comptes, y compris les administrateurs.
 
-SQLite ajoute la colonne au démarrage. Sur PostgreSQL, sauvegarder et identifier la base cible avant d’exécuter la migration explicite v3 avec node scripts/migrate-postgres-schema.js. Ne pas déployer le nouveau code sur une base encore en v2. La migration ne promeut personne.
+SQLite met à niveau automatiquement la contrainte, en conservant les comptes et leurs sessions. PostgreSQL nécessite la migration explicite v4 (`npm run migrate:postgres:schema`) sur la base de recette identifiée et sauvegardée. La migration ne promeut personne et ne change aucun rôle existant.
 
-Pour promouvoir, un opérateur base de données vérifie le compte par id et nom exact. Dans une transaction, modifier uniquement ce compte, par exemple sous PostgreSQL avec une requête paramétrée :
+Un opérateur autorisé peut attribuer le statut Premium en recette, en vérifiant d'abord l'identifiant et le nom exact, dans une transaction PostgreSQL paramétrée :
 
-    UPDATE users SET role = 2 WHERE id = $1 AND username = $2 AND role = 1 RETURNING id, username, role;
+    UPDATE users SET role = 3 WHERE id = $1 AND username = $2 AND role = 1 RETURNING id, username, role;
 
-Valider uniquement si une ligne est retournée. Pour révoquer, remettre role = 1 avec les mêmes critères et role = 2 dans la condition. Le serveur lit le rôle à chaque requête : pas besoin de redémarrer.
+Pour attribuer le rôle administrateur, utiliser 2 au lieu de 3. Pour révoquer, remettre role = 1 avec les mêmes critères et le rôle actuel dans la condition. Vérifier qu'une seule ligne est retournée. Le serveur lit le statut à chaque requête.
 
-Le contrôle commercial Gratuit/Premium reste en recette hors production avec HOURS_LOCAL_FREEMIUM=1. La migration v3 n’a pas été appliquée à Neon.
+Les restrictions sont activées en recette avec `HOURS_LOCAL_FREEMIUM=1` (hors production). Un abonnement Stripe de test vérifié peut aussi donner l'accès Premium temporairement, sans modifier la colonne role. Aucun paiement réel ni activation automatique du rôle 3 en production n'est mis en place. Ne pas attribuer le rôle 3 à partir d'une simple redirection Checkout.

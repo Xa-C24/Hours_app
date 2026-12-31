@@ -49,7 +49,7 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     assert.equal(db.getUserRole(adminUser),1,"new accounts cannot self-promote");
     const roleDb = new Database(process.env.DB_PATH);
     try {
-      assert.throws(() => roleDb.prepare("UPDATE users SET role=3 WHERE username=?").run(adminUser), /CHECK constraint/);
+      assert.throws(() => roleDb.prepare("UPDATE users SET role=4 WHERE username=?").run(adminUser), /CHECK constraint/);
       assert.throws(() => roleDb.prepare("UPDATE users SET role=NULL WHERE username=?").run(adminUser), /NOT NULL/);
       assert.equal(roleDb.prepare("UPDATE users SET role=2 WHERE username=? AND role=1").run(adminUser).changes,1);
     } finally { roleDb.close(); }
@@ -163,6 +163,23 @@ test("free preview saves hours, restricts appearance and exports, and blocks Pre
     const revokeDb = new Database(process.env.DB_PATH);
     try { revokeDb.prepare("UPDATE users SET role=1 WHERE username=?").run(adminUser); } finally { revokeDb.close(); }
     assert.equal((await adminGet("/export.csv"+aq)).status,403,"revocation applies to the existing session");
+    // Premium is distinct from administrator, but has the same feature access.
+    const promoteDb = new Database(process.env.DB_PATH);
+    try { promoteDb.prepare("UPDATE users SET role=3 WHERE username=?").run(adminUser); } finally { promoteDb.close(); }
+    const premiumHtml = await (await adminGet("/"+aq)).text();
+    assert.match(premiumHtml,/Compte Premium/);
+    assert.doesNotMatch(premiumHtml,/Compte administrateur/);
+    for (const ext of ["csv","pdf","xlsx"]) {
+      const own = await adminGet("/export."+ext+aq);
+      assert.equal(own.status,200,ext);
+      assert.ok((await own.arrayBuffer()).byteLength>0);
+      assert.equal((await adminGet("/export."+ext+"?mode=history&clientId="+adminClient.id)).status,200);
+      assert.equal((await adminGet("/export."+ext+foreignQuery)).status,400);
+    }
+    const downgrade = new Database(process.env.DB_PATH);
+    try { downgrade.prepare("UPDATE users SET role=1 WHERE username=?").run(adminUser); } finally { downgrade.close(); }
+    assert.equal((await adminGet("/export.csv"+aq)).status,403);
+
   } finally {
     if(server) await new Promise(resolve=>server.close(resolve));
     await db.close();

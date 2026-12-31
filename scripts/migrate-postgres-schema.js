@@ -45,10 +45,17 @@ async function applyPostgresMigrations(pool, options = {}) {
       for (const statement of OWNER_CONSTRAINTS) await client.query(statement);
       await client.query("INSERT INTO hours_schema_migrations (version,name) VALUES ($1,$2)", [baseVersion, "shared-auth-rate-limit-buckets"]);
     }
-    await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS role SMALLINT NOT NULL DEFAULT 1");
-    await client.query("ALTER TABLE users ALTER COLUMN role SET DEFAULT 1, ALTER COLUMN role SET NOT NULL");
-    await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_role_check' AND conrelid='users'::regclass) THEN ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN (1, 2)); END IF; END $$");
-    await client.query("INSERT INTO hours_schema_migrations (version,name) VALUES ($1,$2)", [SCHEMA_VERSION, "user-account-roles"]);
+    const rolesVersion = 3;
+    const roles = await client.query("SELECT version FROM hours_schema_migrations WHERE version = $1", [rolesVersion]);
+    if (!roles.rows.length) {
+      await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS role SMALLINT NOT NULL DEFAULT 1");
+      await client.query("ALTER TABLE users ALTER COLUMN role SET DEFAULT 1, ALTER COLUMN role SET NOT NULL");
+      await client.query("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_role_check' AND conrelid='users'::regclass) THEN ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN (1, 2, 3)); END IF; END $$");
+      await client.query("INSERT INTO hours_schema_migrations (version,name) VALUES ($1,$2)", [rolesVersion, "user-account-roles"]);
+    }
+    // Replace only the named role CHECK, preserving all rows and other constraints.
+    await client.query("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check, ADD CONSTRAINT users_role_check CHECK (role IN (1, 2, 3))");
+    await client.query("INSERT INTO hours_schema_migrations (version,name) VALUES ($1,$2)", [SCHEMA_VERSION, "premium-account-role"]);
     await client.query("COMMIT");
     transactionOpen = false;
     return { applied: true, version: SCHEMA_VERSION };

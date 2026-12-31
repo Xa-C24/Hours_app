@@ -62,14 +62,14 @@ test("explicit schema migration installs the M01 schema once and is non-destruct
   assert.equal(pool.released, 2);
 });
 
-test("v3 upgrades a v2 database without rebuilding or promoting existing accounts", async () => {
+test("v4 upgrades a v2 database without rebuilding or promoting existing accounts", async () => {
   const pool = migrationPool({ versions: [2] });
-  assert.deepEqual(await applyPostgresMigrations(pool), { applied: true, version: 3 });
+  assert.deepEqual(await applyPostgresMigrations(pool), { applied: true, version: 4 });
   const sql = pool.calls.map(call => call.sql).join(" ");
   assert.match(sql, /ADD COLUMN IF NOT EXISTS role SMALLINT NOT NULL DEFAULT 1/);
-  assert.match(sql, /CHECK \(role IN \(1, 2\)\)/);
+  assert.match(sql, /CHECK \(role IN \(1, 2, 3\)\)/);
   assert.doesNotMatch(sql, /CREATE TABLE IF NOT EXISTS users|UPDATE users SET role/);
-  assert.deepEqual(pool.calls.filter(c=>c.sql.startsWith("INSERT INTO hours_schema_migrations")).map(c=>c.params), [[3, "user-account-roles"]]);
+  assert.deepEqual(pool.calls.filter(c=>c.sql.startsWith("INSERT INTO hours_schema_migrations")).map(c=>c.params), [[3, "user-account-roles"], [4, "premium-account-role"]]);
 });
 
 test("failed schema migration rolls back and releases its connection", async () => {
@@ -88,4 +88,13 @@ test("health readiness checks are read-only and startup initializer contains no 
   assert.match(health, /to_regclass/);
   assert.match(health, /hours_schema_migrations/);
   assert.doesNotMatch(health, /CREATE TABLE|ALTER TABLE/);
+});
+
+test("v4 upgrades existing v3 without rewriting account rows", async () => {
+  const pool = migrationPool({ versions: [2,3] });
+  assert.deepEqual(await applyPostgresMigrations(pool), { applied: true, version: 4 });
+  const sql = pool.calls.map(c=>c.sql).join(" ");
+  assert.match(sql, /DROP CONSTRAINT IF EXISTS users_role_check, ADD CONSTRAINT users_role_check CHECK \(role IN \(1, 2, 3\)\)/);
+  assert.doesNotMatch(sql, /UPDATE users|DROP TABLE|DELETE FROM/);
+  assert.deepEqual(pool.calls.filter(c=>c.sql.startsWith("INSERT INTO hours_schema_migrations")).map(c=>c.params), [[4, "premium-account-role"]]);
 });

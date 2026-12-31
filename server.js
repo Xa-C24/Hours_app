@@ -2011,7 +2011,7 @@ app.use(requireAuth);
 if (stripeTest) {
   app.post("/billing/test/checkout", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (res.locals.accountRole === "admin") {
+    if (res.locals.premiumFeaturesAvailable) {
       return res.status(409).type("text").send("Premium est deja inclus pour ce compte.");
     }
     try {

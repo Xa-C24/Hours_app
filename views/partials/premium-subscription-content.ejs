@@ -7,7 +7,7 @@
     <div><strong>Stripe en mode test</strong><span>Aucun paiement r&eacute;el.</span></div>
   </div>
   <% if (premiumFeaturesAvailable) { %>
-    <p>Votre abonnement de test est actif.</p>
+    <p>Votre accès Premium est actif.</p>
   <% } else { %>
     <p>Premium : <strong><%= premiumOffer.monthlyPrice %> par mois</strong>, sans p&eacute;riode d&rsquo;essai.</p>
     <form method="post" action="/billing/test/checkout">
@@ -22,6 +22,10 @@
     </form>
     <p>La résiliation prend effet à la fin de la période payée. Vos heures restent conservées.</p>
   <% } %>
+<% } else if (typeof accountRole !== "undefined" && accountRole === "premium") { %>
+  <div class="premium-billing-notice" role="status">
+    <div><strong>Compte Premium</strong><span>Votre accès Premium est actif. Toutes les fonctionnalités sont disponibles.</span></div>
+  </div>
 <% } else { %>
 <div class="premium-subscription-content">
   <div class="premium-billing-notice" role="status">

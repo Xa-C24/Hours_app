@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS work_timers (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
-  role INTEGER NOT NULL DEFAULT 1 CHECK (role IN (1, 2)),
+  role INTEGER NOT NULL DEFAULT 1 CHECK (role IN (1, 2, 3)),
   password_salt TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   recovery_code_salt TEXT,
@@ -440,12 +440,8 @@ function initializeUserDatabase(database) {
 }
 
 ensureUsersRecoveryColumns(authDb);
-// Serialize the check and DDL for concurrent app starts on an older database.
-authDb.transaction(() => {
-  if (!getTableColumns(authDb, "users").some(({ name }) => name === "role")) {
-    authDb.exec("ALTER TABLE users ADD COLUMN role INTEGER NOT NULL DEFAULT 1 CHECK (role IN (1, 2))");
-  }
-}).immediate();
+// SQLite cannot alter an existing CHECK in place; upgrade under a write lock.
+require("./services/sqlite-account-roles").migrateSqliteAccountRoles(authDb);
 const getUserRoleStmt = authDb.prepare("SELECT role FROM users WHERE username = ?");
 
 const usersHasUserIdColumn = authDb.pragma("table_info(users)")
