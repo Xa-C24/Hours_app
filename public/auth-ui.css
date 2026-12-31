@@ -50,19 +50,6 @@
   gap: 1rem;
 }
 
-/* Edge already provides a native password reveal control. Keep the app
-   toggle only on browsers without that native selector. */
-@supports selector(input::-ms-reveal) {
-  .auth-premium-page .password-field {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .auth-premium-page .password-field button[data-password-toggle] {
-    /* The global appearance rules style all buttons, including this fallback. */
-    display: none !important;
-  }
-}
-
 .auth-premium-page .login-form input:not([type="checkbox"]):not([type="radio"]),
 .auth-premium-page .auth-appearance select {
   min-width: 0;
@@ -348,4 +335,65 @@ html[data-style] .auth-premium-page .auth-premium-offer[data-login-panel] {margi
   :root[data-style="retro"] body.auth-premium-page .login-form input {
     font-size: 1rem;
   }
+}
+
+/* One consistent reveal control, inside the field, for all browsers and styles.
+   Edge's native reveal can disappear after autofill or a focus change. */
+.auth-premium-page .password-field input::-ms-reveal {
+  display: none !important;
+}
+
+:root[data-style] body.auth-premium-page .login-form .password-field {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-style] body.auth-premium-page .login-form .password-field > input[data-password-input] {
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: 3.25rem !important;
+}
+
+:root[data-style] body.auth-premium-page .login-form .password-field > button[data-password-toggle] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 48px !important;
+  min-width: 48px !important;
+  max-width: 48px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--text, #1f2937) !important;
+  transform: none !important;
+  filter: none !important;
+  cursor: pointer;
+}
+:root[data-style] body.auth-premium-page .login-form .password-field > button[data-password-toggle]::before,
+:root[data-style] body.auth-premium-page .login-form .password-field > button[data-password-toggle]::after {
+  content: none !important;
+}
+:root[data-style] body.auth-premium-page .login-form .password-field > button[data-password-toggle]:focus-visible {
+  outline: 2px solid currentColor !important;
+  outline-offset: -4px;
+}
+:root[data-style] body.auth-premium-page .login-form .password-field > button[data-password-toggle] svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+:root[data-style] body.auth-premium-page .password-toggle [data-password-slash] {
+  display: none;
+}
+:root[data-style] body.auth-premium-page .password-toggle[data-password-visible="true"] [data-password-slash] {
+  display: initial;
 }

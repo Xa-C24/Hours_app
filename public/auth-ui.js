@@ -8,6 +8,7 @@
       toggle.addEventListener("click", () => {
         const visible = input.type === "password";
         input.type = visible ? "text" : "password";
+        toggle.dataset.passwordVisible = String(visible);
         toggle.setAttribute("aria-label", visible ? "Masquer le mot de passe" : "Afficher le mot de passe");
         toggle.title = visible ? "Masquer le mot de passe" : "Afficher le mot de passe";
       });
