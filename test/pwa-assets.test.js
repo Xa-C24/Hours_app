@@ -48,7 +48,7 @@ test("head declares iOS and desktop PWA integration tags", () => {
   assert.match(view, /<link rel="icon" type="image\/png" href="\/ApHfavicon\.png\?v=20260914" \/>/);
   assert.match(view, /<link rel="apple-touch-icon" sizes="180x180" href="\/ApH180x180\.png" \/>/);
   assert.match(view, /<link rel="manifest" href="\/manifest\.json" \/>/);
-  assert.match(view, /<link rel="stylesheet" href="\/style\.css\?v=hours-premium-v4-14-20261231&amp;dashboard=20261224-settings-polish2" \/>/);
+  assert.match(view, /<link rel="stylesheet" href="\/style\.css\?v=hours-premium-v4-15-20261231&amp;dashboard=20261224-settings-polish2" \/>/);
   assert.match(view, /<link rel="stylesheet" href="\/liquid-luxury\.css\?v=liquid-luxury-1" \/>/);
   assert.match(view, /<link rel="stylesheet" href="\/mobile-simple\.css\?v=20261228-5" \/>/);
 });

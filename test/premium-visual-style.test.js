@@ -32,11 +32,11 @@ test("Premium visual tokens follow the active palette and cover the real app sur
 });
 
 test("Premium stylesheet cache version is consistent across app and auth pages", () => {
-  const version = "hours-premium-v4-14-20261231";
+  const version = "hours-premium-v4-15-20261231";
   for (const view of ["views/index.ejs", "views/login.ejs", "views/register.ejs", "views/forgot-password.ejs"]) {
     assert.match(read(view), new RegExp(`/style\\.css\\?v=${version}`), `${view} uses the refreshed stylesheet`);
   }
-  assert.match(read("public/sw.js"), /hours-static-v47/);
+  assert.match(read("public/sw.js"), /hours-static-v48/);
 });
 
 test("Premium button system covers app and auth controls with semantic and interaction states", () => {
@@ -108,4 +108,11 @@ test("Premium action colors resolve after the neutral base and meet contrast tar
   assert.match(read("public/workspace-tabs.js"), /data-day-details-create=/);
   assert.match(read("public/workspace-tabs.js"), /data-mobile-calendar-create=/);
   assert.match(read("views/index.ejs"), /data-confirm-replace-submit/);
+});
+
+test("cockpit profile stays centered within its own column instead of overlapping the greeting", () => {
+  const css = read("public/style.css");
+  assert.doesNotMatch(css, /translateX\(-8\.2rem\)/);
+  assert.match(css, /\.cockpit-hero-profile \{[^}]*justify-self: stretch;[^}]*min-width: 0;[^}]*width: 100%;/);
+  assert.match(css, /\.cockpit-profile-media \{[^}]*max-width: 100%;[^}]*transform: none;/);
 });

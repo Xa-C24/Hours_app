@@ -6714,11 +6714,14 @@ tfoot tr.monthly-total-row th.salary-label-cell {
   display: grid;
   place-items: center;
   align-content: center;
-  justify-self: start;
+  justify-self: stretch;
+  min-width: 0;
+  width: 100%;
 }
 
 .cockpit-profile-media {
   width: clamp(150px, 15vw, 210px);
+  max-width: 100%;
   aspect-ratio: 1;
   border-radius: 32px;
   display: grid;
@@ -6729,7 +6732,7 @@ tfoot tr.monthly-total-row th.salary-label-cell {
     radial-gradient(circle at top, color-mix(in srgb, #ffffff 16%, transparent), transparent 48%),
     linear-gradient(180deg, color-mix(in srgb, var(--card-bg) 92%, #ffffff 8%), color-mix(in srgb, var(--card-bg-2) 88%, #ffffff 12%));
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.26), 0 18px 34px color-mix(in srgb, var(--shadow) 18%, transparent);
-  transform: translateX(-8.2rem);
+  transform: none;
 }
 
 .cockpit-profile-media span {
