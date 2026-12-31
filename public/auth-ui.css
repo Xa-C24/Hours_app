@@ -50,6 +50,18 @@
   gap: 1rem;
 }
 
+/* Edge already provides a native password reveal control. Keep the app
+   toggle only on browsers without that native selector. */
+@supports selector(input::-ms-reveal) {
+  .auth-premium-page .password-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-premium-page .password-field [data-password-toggle] {
+    display: none;
+  }
+}
+
 .auth-premium-page .login-form input:not([type="checkbox"]):not([type="radio"]),
 .auth-premium-page .auth-appearance select {
   min-width: 0;
